@@ -1,0 +1,8 @@
+<script setup>
+import { MapPin, PackageOpen } from '@lucide/vue'
+import StatusPill from './StatusPill.vue'
+defineProps({ title: String, description: String, items: { type: Array, default: () => [] }, action: [String, Function] })
+const emit = defineEmits(['progress'])
+const actionLabel = (action, item) => ({ receive: 'Terima paket', sort: 'Mulai sortir', prepare: 'Siapkan alokasi' })[typeof action === 'function' ? action(item) : action]
+</script>
+<template><article class="rounded-2xl border border-slate-200 bg-white"><header class="flex items-start justify-between gap-4 border-b border-slate-100 p-5"><div><h2 class="font-bold">{{ title }}</h2><p class="mt-1 text-xs text-slate-500">{{ description }}</p></div><b class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs">{{ items.length }}</b></header><div class="divide-y divide-slate-100"><div v-for="item in items" :key="item.id" class="flex flex-wrap items-center gap-3 p-4"><span class="grid size-9 place-items-center rounded-lg bg-blue-50 text-blue-700"><PackageOpen :size="18" /></span><div class="min-w-35 flex-1"><b class="block text-sm">{{ item.tracking_number }}</b><small class="block text-xs text-slate-500">{{ item.item_name }}</small><small class="mt-1 flex items-center gap-1 text-[11px] text-slate-400"><MapPin :size="11" />{{ item.destination_region?.city_name || 'Tujuan belum tercatat' }}</small></div><StatusPill :value="item.current_status" /><button v-if="action" @click="emit('progress', typeof action === 'function' ? action(item) : action, item.id)" class="secondary-btn text-xs">{{ actionLabel(action, item) }}</button></div><p v-if="!items.length" class="p-8 text-center text-sm text-slate-500">Tidak ada paket pada antrean ini.</p></div></article></template>

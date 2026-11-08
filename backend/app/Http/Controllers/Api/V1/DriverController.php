@@ -1,0 +1,182 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Enums\ShipmentStatus;
+use App\Models\DriverProfile;
+use App\Models\Manifest;
+use App\Models\Shipment;
+use App\Services\ShipmentStatusService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class DriverController extends BaseApiController
+{
+    public function __construct(
+        protected ShipmentStatusService $statusService
+    ) {}
+
+    public function profile(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $profile = $user->driverProfile ?: $user->driverProfile()->create([
+            'employee_code' => 'DRV-' . str_pad($user->id, 4, '0', STR_PAD_LEFT),
+            'phone' => $user->phone ?: '',
+            'is_available' => true,
+        ]);
+
+        return $this->successResponse($profile, 'Profil driver berhasil dimuat');
+    }
+
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $validated = $request->validate([
+            'phone' => 'sometimes|required|string|max:30',
+            'address' => 'nullable|string',
+            'license_number' => 'nullable|string|max:50',
+            'is_available' => 'nullable|boolean',
+        ]);
+
+        $profile = DriverProfile::updateOrCreate(
+            ['user_id' => $user->id],
+            $validated
+        );
+
+        return $this->successResponse($profile, 'Profil driver berhasil diperbarui');
+    }
+
+    public function assignments(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $manifests = Manifest::with(['vehicle', 'items.shipment.destinationRegion'])
+            ->where('driver_id', $user->id)
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        return $this->successResponse($manifests, 'Daftar penugasan driver berhasil dimuat');
+    }
+
+    public function showAssignment(Request $request, Manifest $manifest): JsonResponse
+    {
+        if ($manifest->driver_id !== $request->user()->id) {
+            return $this->errorResponse('Akses ditolak. Manifest ini tidak ditugaskan kepada Anda.', [], 'FORBIDDEN', 403);
+        }
+
+        return $this->successResponse(
+            $manifest->load(['vehicle', 'items.shipment.destinationRegion']),
+            'Detail penugasan berhasil dimuat'
+        );
+    }
+
+    public function showShipment(Request $request, Shipment $shipment): JsonResponse
+    {
+        $isAssigned = $shipment->manifestItems()
+            ->whereHas('manifest', fn ($q) => $q->where('driver_id', $request->user()->id))
+            ->exists();
+
+        if (!$isAssigned) {
+            return $this->errorResponse('Akses ditolak. Paket ini bukan bagian dari manifest penugasan Anda.', [], 'FORBIDDEN', 403);
+        }
+
+        return $this->successResponse(
+            $shipment->load(['destinationRegion', 'service']),
+            'Detail paket berhasil dimuat'
+        );
+    }
+
+    public function scanShipment(Request $request, string $trackingNumber): JsonResponse
+    {
+        $shipment = Shipment::with(['destinationRegion', 'service'])
+            ->where('tracking_number', $trackingNumber)
+            ->first();
+
+        if (!$shipment) {
+            return $this->errorResponse('Nomor resi tidak ditemukan.', [], 'NOT_FOUND', 404);
+        }
+
+        $isAssigned = $shipment->manifestItems()
+            ->whereHas('manifest', fn ($q) => $q->where('driver_id', $request->user()->id))
+            ->exists();
+
+        if (!$isAssigned) {
+            return $this->errorResponse('Paket ini tidak termasuk dalam manifest Anda.', [], 'FORBIDDEN', 403);
+        }
+
+        return $this->successResponse($shipment, 'Paket berhasil ditemukan melalui scan resi');
+    }
+
+    public function updateShipmentStatus(Request $request, Shipment $shipment): JsonResponse
+    {
+        $isAssigned = $shipment->manifestItems()
+            ->whereHas('manifest', fn ($q) => $q->where('driver_id', $request->user()->id))
+            ->exists();
+
+        if (!$isAssigned) {
+            return $this->errorResponse('Akses ditolak. Anda tidak berhak memperbarui status paket ini.', [], 'FORBIDDEN', 403);
+        }
+
+        $validated = $request->validate([
+            'status' => 'required|in:dalam_pengiriman,diterima',
+            'note' => 'nullable|string',
+        ]);
+
+        $manifestItem = $shipment->manifestItems()
+            ->whereHas('manifest', fn ($q) => $q->where('driver_id', $request->user()->id))
+            ->first();
+
+        $updated = $this->statusService->transition(
+            $shipment,
+            $validated['status'],
+            $request->user(),
+            [
+                'manifest_id' => $manifestItem?->manifest_id,
+                'vehicle_id' => $manifestItem?->manifest?->vehicle_id,
+                'note' => $validated['note'] ?? 'Status diperbarui oleh kurir via Mobile API',
+                'source' => 'mobile',
+            ]
+        );
+
+        if ($validated['status'] === ShipmentStatus::DITERIMA->value && $manifestItem) {
+            $manifestItem->update(['delivered_at' => now()]);
+        }
+
+        return $this->successResponse($updated, 'Status paket berhasil diperbarui');
+    }
+
+    public function reportFailedDelivery(Request $request, Shipment $shipment): JsonResponse
+    {
+        $isAssigned = $shipment->manifestItems()
+            ->whereHas('manifest', fn ($q) => $q->where('driver_id', $request->user()->id))
+            ->exists();
+
+        if (!$isAssigned) {
+            return $this->errorResponse('Akses ditolak. Anda tidak berhak melaporkan paket ini.', [], 'FORBIDDEN', 403);
+        }
+
+        $validated = $request->validate([
+            'reason' => 'required|string|max:255',
+            'note' => 'nullable|string',
+        ]);
+
+        $manifestItem = $shipment->manifestItems()
+            ->whereHas('manifest', fn ($q) => $q->where('driver_id', $request->user()->id))
+            ->first();
+
+        $updated = $this->statusService->transition(
+            $shipment,
+            ShipmentStatus::GAGAL_ANTAR,
+            $request->user(),
+            [
+                'manifest_id' => $manifestItem?->manifest_id,
+                'vehicle_id' => $manifestItem?->manifest?->vehicle_id,
+                'failed_reason' => $validated['reason'],
+                'failed_note' => $validated['note'] ?? null,
+                'note' => "Gagal Antar: {$validated['reason']}",
+                'source' => 'mobile',
+            ]
+        );
+
+        return $this->successResponse($updated, 'Laporan gagal antar berhasil disimpan');
+    }
+}

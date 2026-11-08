@@ -1,0 +1,135 @@
+openapi: 3.0.3
+info:
+  title: PT. Antar Barang REST API
+  description: Backend REST API untuk Sistem Informasi Manajemen Pengiriman Barang PT. Antar Barang.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local Development Server
+paths:
+  /auth/login:
+    post:
+      summary: Login pengguna dan terbitkan Sanctum Bearer Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  example: driver1@antarbarang.com
+                password:
+                  type: string
+                  example: password
+                device_name:
+                  type: string
+                  example: Flutter Driver Mobile
+      responses:
+        '200':
+          description: Berhasil login
+        '401':
+          description: Kredensial tidak valid
+        '403':
+          description: Akun dinonaktifkan
+  /public/tariffs/quote:
+    post:
+      summary: Cek estimasi tarif pengiriman PT. Antar Barang
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [origin_region_id, destination_region_id, service_id, weight]
+              properties:
+                origin_region_id:
+                  type: integer
+                  example: 2
+                destination_region_id:
+                  type: integer
+                  example: 3
+                service_id:
+                  type: integer
+                  example: 2
+                weight:
+                  type: number
+                  example: 5.0
+                length:
+                  type: number
+                  example: 30
+                width:
+                  type: number
+                  example: 20
+                height:
+                  type: number
+                  example: 20
+      responses:
+        '200':
+          description: Estimasi berhasil dihitung
+  /public/tracking/{tracking_number}:
+    get:
+      summary: Lacak nomor resi internal PT. Antar Barang
+      parameters:
+        - name: tracking_number
+          in: path
+          required: true
+          schema:
+            type: string
+            example: AB-20261106-00101
+      responses:
+        '200':
+          description: Data tracking ditemukan
+        '404':
+          description: Resi tidak ditemukan
+  /supplier/shipments:
+    post:
+      summary: Buat order pengiriman baru oleh supplier
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service_id, origin_region_id, destination_region_id, item_name, weight]
+              properties:
+                service_id:
+                  type: integer
+                origin_region_id:
+                  type: integer
+                destination_region_id:
+                  type: integer
+                item_name:
+                  type: string
+                weight:
+                  type: number
+      responses:
+        '201':
+          description: Pengiriman berhasil dibuat
+  /warehouse/scheduling/optimize:
+    post:
+      summary: Jalankan algoritma optimasi Greedy & Priority Scoring
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                zone:
+                  type: string
+                  example: MEDAN_KOTA
+      responses:
+        '200':
+          description: Rekomendasi optimasi alokasi truk berhasil dihitung
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

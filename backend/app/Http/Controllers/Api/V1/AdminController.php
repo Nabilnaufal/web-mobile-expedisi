@@ -1,0 +1,343 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Enums\UserRole;
+use App\Models\Billing;
+use App\Models\InternalTariff;
+use App\Models\Region;
+use App\Models\Service;
+use App\Models\User;
+use App\Models\Vehicle;
+use App\Services\AuditLogService;
+use App\Services\BillingService;
+use App\Services\ReportService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+
+class AdminController extends BaseApiController
+{
+    public function __construct(
+        protected BillingService $billingService,
+        protected ReportService $reportService,
+        protected AuditLogService $auditLogService
+    ) {}
+
+    // ==================== USERS ====================
+
+    public function getUsers(Request $request): JsonResponse
+    {
+        $query = User::query();
+        if ($role = $request->query('role')) {
+            $query->where('role', $role);
+        }
+        if ($request->has('is_active')) {
+            $query->where('is_active', filter_var($request->query('is_active'), FILTER_VALIDATE_BOOLEAN));
+        }
+
+        $users = $query->paginate($request->query('per_page', 20));
+
+        return $this->successResponse($users->items(), 'Daftar user berhasil dimuat', 200, [
+            'total' => $users->total(),
+            'current_page' => $users->currentPage(),
+        ]);
+    }
+
+    public function createUser(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|unique:users,email',
+            'password' => 'required|string|min:6',
+            'role' => ['required', Rule::enum(UserRole::class)],
+            'phone' => 'nullable|string|max:30',
+        ]);
+
+        $user = User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'role' => $validated['role'],
+            'phone' => $validated['phone'] ?? null,
+            'is_active' => true,
+        ]);
+
+        $this->auditLogService->log('user.created', $user, null, $user->toArray(), $request->user(), $request);
+
+        return $this->successResponse($user, 'User berhasil dibuat', 201);
+    }
+
+    public function showUser(User $user): JsonResponse
+    {
+        return $this->successResponse($user->load(['supplierProfile', 'customerProfile', 'driverProfile']), 'Detail user berhasil dimuat');
+    }
+
+    public function updateUser(Request $request, User $user): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => 'sometimes|required|string|max:255',
+            'email' => ['sometimes', 'required', 'email', Rule::unique('users')->ignore($user->id)],
+            'phone' => 'nullable|string|max:30',
+            'role' => ['sometimes', Rule::enum(UserRole::class)],
+            'password' => 'nullable|string|min:6',
+        ]);
+
+        if (!empty($validated['password'])) {
+            $validated['password'] = Hash::make($validated['password']);
+        } else {
+            unset($validated['password']);
+        }
+
+        $old = $user->toArray();
+        $user->update($validated);
+
+        $this->auditLogService->log('user.updated', $user, $old, $user->toArray(), $request->user(), $request);
+
+        return $this->successResponse($user, 'User berhasil diperbarui');
+    }
+
+    public function activateUser(Request $request, User $user): JsonResponse
+    {
+        $user->update(['is_active' => true]);
+        $this->auditLogService->log('user.activated', $user, null, ['is_active' => true], $request->user(), $request);
+
+        return $this->successResponse($user, 'User berhasil diaktifkan');
+    }
+
+    public function deactivateUser(Request $request, User $user): JsonResponse
+    {
+        $user->update(['is_active' => false]);
+        $this->auditLogService->log('user.deactivated', $user, null, ['is_active' => false], $request->user(), $request);
+
+        return $this->successResponse($user, 'User berhasil dinonaktifkan');
+    }
+
+    // ==================== REGIONS ====================
+
+    public function getRegions(Request $request): JsonResponse
+    {
+        $regions = Region::paginate($request->query('per_page', 50));
+        return $this->successResponse($regions->items(), 'Daftar wilayah berhasil dimuat');
+    }
+
+    public function createRegion(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'province_name' => 'required|string|max:255',
+            'city_name' => 'nullable|string|max:255',
+            'district_name' => 'nullable|string|max:255',
+            'village_name' => 'nullable|string|max:255',
+            'external_provider_id' => 'nullable|string|max:50',
+            'zone_code' => 'nullable|string|max:50',
+            'route_corridor' => 'nullable|string|max:80',
+            'route_sequence' => 'nullable|integer|min:0',
+            'parent_id' => 'nullable|exists:regions,id',
+        ]);
+
+        $region = Region::create($validated);
+        return $this->successResponse($region, 'Wilayah berhasil dibuat', 201);
+    }
+
+    public function updateRegion(Request $request, Region $region): JsonResponse
+    {
+        $validated = $request->validate([
+            'province_name' => 'sometimes|required|string|max:255',
+            'city_name' => 'nullable|string|max:255',
+            'district_name' => 'nullable|string|max:255',
+            'village_name' => 'nullable|string|max:255',
+            'external_provider_id' => 'nullable|string|max:50',
+            'zone_code' => 'nullable|string|max:50',
+            'route_corridor' => 'nullable|string|max:80',
+            'route_sequence' => 'nullable|integer|min:0',
+            'is_active' => 'nullable|boolean',
+        ]);
+
+        $region->update($validated);
+        return $this->successResponse($region, 'Wilayah berhasil diperbarui');
+    }
+
+    // ==================== SERVICES ====================
+
+    public function getServices(): JsonResponse
+    {
+        return $this->successResponse(Service::all(), 'Daftar layanan berhasil dimuat');
+    }
+
+    public function createService(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'code' => 'required|string|unique:services,code|max:50',
+            'name' => 'required|string|max:255',
+            'service_type' => 'required|string|max:50',
+            'description' => 'nullable|string',
+            'estimated_days' => 'nullable|string|max:50',
+        ]);
+
+        $service = Service::create($validated);
+        return $this->successResponse($service, 'Layanan berhasil dibuat', 201);
+    }
+
+    public function updateService(Request $request, Service $service): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => 'sometimes|required|string|max:255',
+            'service_type' => 'sometimes|required|string|max:50',
+            'description' => 'nullable|string',
+            'estimated_days' => 'nullable|string|max:50',
+            'active' => 'nullable|boolean',
+        ]);
+
+        $service->update($validated);
+        return $this->successResponse($service, 'Layanan berhasil diperbarui');
+    }
+
+    // ==================== TARIFFS ====================
+
+    public function getTariffs(Request $request): JsonResponse
+    {
+        $tariffs = InternalTariff::with(['service', 'originRegion', 'destinationRegion'])->paginate(20);
+        return $this->successResponse($tariffs->items(), 'Daftar tarif berhasil dimuat');
+    }
+
+    public function createTariff(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'service_id' => 'required|exists:services,id',
+            'origin_region_id' => 'nullable|exists:regions,id',
+            'destination_region_id' => 'required|exists:regions,id',
+            'destination_zone' => 'nullable|string|max:50',
+            'minimum_charge' => 'required|numeric|min:0',
+            'rate_per_kg' => 'nullable|numeric|min:0',
+            'rate_per_volume' => 'nullable|numeric|min:0',
+            'minimum_weight' => 'nullable|numeric|min:0',
+            'volume_divisor' => 'nullable|integer',
+            'surcharge' => 'nullable|numeric|min:0',
+        ]);
+
+        $tariff = InternalTariff::create($validated);
+        return $this->successResponse($tariff, 'Tarif internal berhasil dibuat', 201);
+    }
+
+    public function updateTariff(Request $request, InternalTariff $tariff): JsonResponse
+    {
+        $validated = $request->validate([
+            'minimum_charge' => 'sometimes|required|numeric|min:0',
+            'rate_per_kg' => 'nullable|numeric|min:0',
+            'rate_per_volume' => 'nullable|numeric|min:0',
+            'minimum_weight' => 'nullable|numeric|min:0',
+            'volume_divisor' => 'nullable|integer',
+            'surcharge' => 'nullable|numeric|min:0',
+            'active' => 'nullable|boolean',
+        ]);
+
+        $tariff->update($validated);
+        return $this->successResponse($tariff, 'Tarif internal berhasil diperbarui');
+    }
+
+    // ==================== VEHICLES ====================
+
+    public function getVehicles(Request $request): JsonResponse
+    {
+        return $this->successResponse(Vehicle::with('currentDriver')->get(), 'Daftar kendaraan berhasil dimuat');
+    }
+
+    public function createVehicle(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'code' => 'required|string|unique:vehicles,code|max:50',
+            'plate_number' => 'required|string|unique:vehicles,plate_number|max:50',
+            'vehicle_type' => 'required|string|max:50',
+            'max_weight' => 'required|numeric|min:1',
+            'max_volume' => 'nullable|numeric|min:0.1',
+            'service_zone' => 'nullable|string|max:50',
+        ]);
+
+        $vehicle = Vehicle::create($validated);
+        return $this->successResponse($vehicle, 'Kendaraan berhasil dibuat', 201);
+    }
+
+    public function updateVehicle(Request $request, Vehicle $vehicle): JsonResponse
+    {
+        $validated = $request->validate([
+            'vehicle_type' => 'sometimes|string|max:50',
+            'max_weight' => 'sometimes|numeric|min:1',
+            'max_volume' => 'nullable|numeric|min:0.1',
+            'service_zone' => 'nullable|string|max:50',
+            'status' => 'sometimes|string',
+            'current_driver_id' => 'nullable|exists:users,id',
+        ]);
+
+        $vehicle->update($validated);
+        return $this->successResponse($vehicle, 'Kendaraan berhasil diperbarui');
+    }
+
+    // ==================== DRIVERS ====================
+
+    public function getDrivers(): JsonResponse
+    {
+        $drivers = User::where('role', UserRole::DRIVER->value)
+            ->with('driverProfile')
+            ->get();
+
+        return $this->successResponse($drivers, 'Daftar driver berhasil dimuat');
+    }
+
+    // ==================== BILLINGS ====================
+
+    public function getBillings(Request $request): JsonResponse
+    {
+        $query = Billing::with(['shipment', 'supplier', 'confirmedByUser'])->orderBy('created_at', 'desc');
+        if ($status = $request->query('status')) {
+            $query->where('status', $status);
+        }
+
+        $billings = $query->paginate($request->query('per_page', 20));
+        return $this->successResponse($billings->items(), 'Daftar tagihan berhasil dimuat');
+    }
+
+    public function showBilling(Billing $billing): JsonResponse
+    {
+        return $this->successResponse($billing->load(['shipment', 'supplier', 'confirmedByUser']), 'Detail tagihan berhasil dimuat');
+    }
+
+    public function confirmPayment(Request $request, Billing $billing): JsonResponse
+    {
+        $validated = $request->validate([
+            'payment_reference' => 'nullable|string|max:100',
+            'notes' => 'nullable|string',
+        ]);
+
+        $updated = $this->billingService->confirmPayment(
+            $billing,
+            $request->user(),
+            $validated['payment_reference'] ?? null,
+            $validated['notes'] ?? null
+        );
+
+        $this->auditLogService->log('billing.confirmed', $updated, null, $updated->toArray(), $request->user(), $request);
+
+        return $this->successResponse($updated, 'Pembayaran berhasil dikonfirmasi');
+    }
+
+    // ==================== REPORTS ====================
+
+    public function shipmentsReport(Request $request): JsonResponse
+    {
+        $report = $this->reportService->getShipmentsReport($request->all());
+        return $this->successResponse($report, 'Laporan pengiriman berhasil dibuat');
+    }
+
+    public function billingsReport(Request $request): JsonResponse
+    {
+        $report = $this->reportService->getBillingsReport($request->all());
+        return $this->successResponse($report, 'Laporan tagihan berhasil dibuat');
+    }
+
+    public function deliveryPerformanceReport(Request $request): JsonResponse
+    {
+        $report = $this->reportService->getDeliveryPerformance($request->all());
+        return $this->successResponse($report, 'Laporan performa pengiriman berhasil dibuat');
+    }
+}
