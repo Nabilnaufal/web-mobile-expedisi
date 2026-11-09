@@ -42,11 +42,6 @@ class Region extends Model
         return $this->hasMany(Region::class, 'parent_id');
     }
 
-    public function internalTariffs(): HasMany
-    {
-        return $this->hasMany(InternalTariff::class, 'destination_region_id');
-    }
-
     public function getFullNameAttribute(): string
     {
         $parts = array_filter([

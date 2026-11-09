@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\UserRole;
 use App\Models\Billing;
-use App\Models\InternalTariff;
 use App\Models\Region;
 use App\Models\Service;
 use App\Models\User;
@@ -215,49 +214,6 @@ class AdminController extends BaseApiController
 
         $service->update($validated);
         return $this->successResponse($service, 'Layanan berhasil diperbarui');
-    }
-
-    // ==================== TARIFFS ====================
-
-    public function getTariffs(Request $request): JsonResponse
-    {
-        $tariffs = InternalTariff::with(['service', 'originRegion', 'destinationRegion'])->paginate(20);
-        return $this->successResponse($tariffs->items(), 'Daftar tarif berhasil dimuat');
-    }
-
-    public function createTariff(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'service_id' => 'required|exists:services,id',
-            'origin_region_id' => 'nullable|exists:regions,id',
-            'destination_region_id' => 'required|exists:regions,id',
-            'destination_zone' => 'nullable|string|max:50',
-            'minimum_charge' => 'required|numeric|min:0',
-            'rate_per_kg' => 'nullable|numeric|min:0',
-            'rate_per_volume' => 'nullable|numeric|min:0',
-            'minimum_weight' => 'nullable|numeric|min:0',
-            'volume_divisor' => 'nullable|integer',
-            'surcharge' => 'nullable|numeric|min:0',
-        ]);
-
-        $tariff = InternalTariff::create($validated);
-        return $this->successResponse($tariff, 'Tarif internal berhasil dibuat', 201);
-    }
-
-    public function updateTariff(Request $request, InternalTariff $tariff): JsonResponse
-    {
-        $validated = $request->validate([
-            'minimum_charge' => 'sometimes|required|numeric|min:0',
-            'rate_per_kg' => 'nullable|numeric|min:0',
-            'rate_per_volume' => 'nullable|numeric|min:0',
-            'minimum_weight' => 'nullable|numeric|min:0',
-            'volume_divisor' => 'nullable|integer',
-            'surcharge' => 'nullable|numeric|min:0',
-            'active' => 'nullable|boolean',
-        ]);
-
-        $tariff->update($validated);
-        return $this->successResponse($tariff, 'Tarif internal berhasil diperbarui');
     }
 
     // ==================== VEHICLES ====================

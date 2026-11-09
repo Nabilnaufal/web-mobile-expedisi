@@ -18,7 +18,9 @@ return new class extends Migration
         if ($trk) {
             if ($reg) {
                 DB::table('shipments')->where('service_id', $trk->id)->update(['service_id' => $reg->id]);
-                DB::table('rate_quotes')->where('service_id', $trk->id)->update(['service_id' => $reg->id]);
+                if (Schema::hasTable('rate_quotes')) {
+                    DB::table('rate_quotes')->where('service_id', $trk->id)->update(['service_id' => $reg->id]);
+                }
             }
             DB::table('internal_tariffs')->where('service_id', $trk->id)->delete();
             DB::table('services')->where('id', $trk->id)->delete();

@@ -2,11 +2,12 @@
 
 namespace App\Services;
 
-use App\Models\RateQuote;
+use App\Models\Region;
 use App\Models\Service;
 use App\Services\Tariff\InternalTariffProvider;
 use App\Services\Tariff\RajaOngkirTariffProvider;
 use Carbon\Carbon;
+use Illuminate\Support\Fluent;
 
 class TariffCalculationService
 {
@@ -15,28 +16,37 @@ class TariffCalculationService
         protected RajaOngkirTariffProvider $rajaOngkirProvider
     ) {}
 
-    public function calculateQuote(array $data, ?int $userId = null): RateQuote
+    public function calculateQuote(array $data, ?int $userId = null): Fluent
     {
-        // Semua layanan (Reguler & Ekonomi) dihitung melalui RajaOngkir provider
-        // dengan automatic fallback ke tarif internal bila provider offline/tidak tersedia.
+        // Semua layanan dihitung melalui RajaOngkir live provider
+        // dengan fallback matematis otomatis jika provider offline.
         $result = $this->rajaOngkirProvider->calculate($data);
 
-        return RateQuote::create([
+        $service = Service::find($data['service_id']);
+        $originRegion = Region::find($data['origin_region_id']);
+        $destinationRegion = Region::find($data['destination_region_id']);
+
+        return new Fluent([
+            'id' => null,
             'user_id' => $userId,
             'origin_region_id' => $data['origin_region_id'],
             'destination_region_id' => $data['destination_region_id'],
             'service_id' => $data['service_id'],
-            'weight' => $data['weight'],
+            'weight' => (float) $data['weight'],
             'length' => $data['length'] ?? null,
             'width' => $data['width'] ?? null,
             'height' => $data['height'] ?? null,
             'reference_amount' => $result['reference_amount'] ?? null,
-            'internal_amount' => $result['internal_amount'],
-            'final_amount' => $result['final_amount'],
+            'internal_amount' => (float) $result['internal_amount'],
+            'final_amount' => (float) $result['final_amount'],
+            'shipping_cost' => (float) $result['final_amount'],
             'provider_source' => $result['provider_source'],
-            'fallback_used' => $result['fallback_used'],
+            'fallback_used' => (bool) $result['fallback_used'],
             'request_payload' => $data,
             'response_payload' => $result['raw_response'] ?? null,
+            'service' => $service,
+            'originRegion' => $originRegion,
+            'destinationRegion' => $destinationRegion,
             'expires_at' => Carbon::now()->addDays(3),
         ]);
     }

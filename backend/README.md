@@ -68,10 +68,8 @@ app/
 │   ├── Billing.php
 │   ├── CustomerProfile.php
 │   ├── DriverProfile.php
-│   ├── InternalTariff.php
 │   ├── Manifest.php
 │   ├── ManifestItem.php
-│   ├── RateQuote.php
 │   ├── Region.php
 │   ├── Service.php
 │   ├── Shipment.php

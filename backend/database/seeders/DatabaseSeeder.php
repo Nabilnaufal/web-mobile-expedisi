@@ -6,7 +6,6 @@ use App\Enums\UserRole;
 use App\Enums\VehicleStatus;
 use App\Models\CustomerProfile;
 use App\Models\DriverProfile;
-use App\Models\InternalTariff;
 use App\Models\Region;
 use App\Models\Service;
 use App\Models\SupplierProfile;
@@ -118,44 +117,7 @@ class DatabaseSeeder extends Seeder
             'active' => true,
         ]);
 
-        // ==================== 3. INTERNAL TARIFFS ====================
-        $allRegions = [$regionMedan, $regionDeliSerdang, $regionBinjai, $regionBelawan, $regionMMTC];
-
-        foreach ($allRegions as $dest) {
-            // Ekonomi
-            InternalTariff::create([
-                'service_id' => $serviceEkonomi->id,
-                'origin_region_id' => $regionMedan->id,
-                'destination_region_id' => $dest->id,
-                'destination_zone' => $dest->zone_code,
-                'minimum_charge' => 10000.00,
-                'rate_per_kg' => 6000.00,
-                'rate_per_volume' => 7000.00,
-                'minimum_weight' => 1.00,
-                'volume_divisor' => 4000,
-                'surcharge' => 0.00,
-                'effective_from' => $now->copy()->subMonths(1),
-                'active' => true,
-            ]);
-
-            // Reguler
-            InternalTariff::create([
-                'service_id' => $serviceReguler->id,
-                'origin_region_id' => $regionMedan->id,
-                'destination_region_id' => $dest->id,
-                'destination_zone' => $dest->zone_code,
-                'minimum_charge' => 15000.00,
-                'rate_per_kg' => 9000.00,
-                'rate_per_volume' => 10000.00,
-                'minimum_weight' => 1.00,
-                'volume_divisor' => 4000,
-                'surcharge' => 1000.00,
-                'effective_from' => $now->copy()->subMonths(1),
-                'active' => true,
-            ]);
-        }
-
-        // ==================== 4. USERS (Exactly 5 Roles) ====================
+        // ==================== 3. USERS (Exactly 5 Roles) ====================
         // 1 Kepala Gudang
         $kepalaGudang = User::create([
             'name' => 'Pak Hendra Kepala Gudang',

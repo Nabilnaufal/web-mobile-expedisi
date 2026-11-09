@@ -76,11 +76,6 @@ Route::prefix('v1')->group(function () {
             Route::post('/services', [AdminController::class, 'createService']);
             Route::put('/services/{service}', [AdminController::class, 'updateService']);
 
-            // Tariffs
-            Route::get('/tariffs', [AdminController::class, 'getTariffs']);
-            Route::post('/tariffs', [AdminController::class, 'createTariff']);
-            Route::put('/tariffs/{tariff}', [AdminController::class, 'updateTariff']);
-
             // Vehicles & Drivers
             Route::get('/vehicles', [AdminController::class, 'getVehicles']);
             Route::post('/vehicles', [AdminController::class, 'createVehicle']);

@@ -26,11 +26,6 @@ class Service extends Model
         ];
     }
 
-    public function internalTariffs(): HasMany
-    {
-        return $this->hasMany(InternalTariff::class);
-    }
-
     public function shipments(): HasMany
     {
         return $this->hasMany(Shipment::class);

@@ -43,18 +43,8 @@ Daftar produk layanan ekspedisi PT. Antar Barang.
 - `estimated_days` (VARCHAR(50))
 - `active` (BOOLEAN)
 
-### `internal_tariffs`
-Tabel tarif internal resmi PT. Antar Barang.
-- `service_id` -> FK ke `services.id`
-- `origin_region_id` -> FK ke `regions.id` (Nullable)
-- `destination_region_id` -> FK ke `regions.id`
-- `destination_zone` (VARCHAR(50), Nullable)
-- `minimum_charge` (DECIMAL(12,2))
-- `rate_per_kg`, `rate_per_volume` (DECIMAL(12,2))
-- `minimum_weight` (DECIMAL(8,2))
-- `volume_divisor` (INT, Default: 4000)
-- `surcharge` (DECIMAL(12,2))
-- `effective_from`, `effective_until` (TIMESTAMP)
+### Integrasi Tarif RajaOngkir Komerce
+Perhitungan ongkos kirim dihitung langsung secara real-time melalui API RajaOngkir Komerce (`/calculate/district/domestic-cost`). Tabel hardcode `internal_tariffs` telah dihapus dan digantikan dengan integrasi live RajaOngkir API, dengan fallback rumus kode internal jika sewaktu-waktu provider offline.
 
 ### `vehicles`
 Armada truk dan kendaraan operasional PT. Antar Barang.
