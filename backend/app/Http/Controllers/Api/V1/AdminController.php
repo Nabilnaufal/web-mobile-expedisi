@@ -426,17 +426,15 @@ class AdminController extends BaseApiController
                 'No Resi Terkait',
                 'Supplier / Pengirim',
                 'Jumlah Tagihan (Rp)',
-                'Status Pembayaran',
-                'Referensi Pembayaran',
+                'Status Pembayaran (COD)',
+                'Referensi Bayar Kurir',
                 'Tgl Invoice Dibuat',
-                'Tgl Jatuh Tempo',
-                'Tgl Dikonfirmasi Lunas',
-                'Dikonfirmasi Oleh',
-                'Catatan',
+                'Tgl Lunas Diterima Kurir',
+                'Catatan Kas COD',
             ]);
 
             foreach ($billings as $b) {
-                $statusVal = $b->status instanceof \App\Enums\BillingStatus ? $b->status->value : $b->status;
+                $statusVal = ($b->status instanceof \App\Enums\BillingStatus ? $b->status->value : $b->status) === 'paid' ? 'Lunas (COD)' : 'Menunggu Pickup';
                 fputcsv($handle, [
                     $b->invoice_number,
                     $b->shipment?->tracking_number ?? '-',
@@ -445,9 +443,7 @@ class AdminController extends BaseApiController
                     $statusVal,
                     $b->payment_reference ?? '-',
                     $b->created_at ? (string) $b->created_at : '-',
-                    $b->due_at ? (string) $b->due_at : '-',
                     $b->paid_at ? (string) $b->paid_at : '-',
-                    $b->confirmedByUser?->name ?? '-',
                     $b->notes ?? '-',
                 ]);
             }

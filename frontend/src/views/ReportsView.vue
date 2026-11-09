@@ -30,6 +30,36 @@ const activeTab = ref('shipments') // 'shipments' | 'billings' | 'performance'
 const startDate = ref('')
 const endDate = ref('')
 const statusFilter = ref('')
+const selectedPreset = ref('all') // 'today' | '7days' | '30days' | 'this_month' | 'all' | 'custom'
+
+function applyPreset(preset) {
+  selectedPreset.value = preset
+  const today = new Date()
+  const formatDateStr = (d) => d.toISOString().slice(0, 10)
+
+  if (preset === 'today') {
+    startDate.value = formatDateStr(today)
+    endDate.value = formatDateStr(today)
+  } else if (preset === '7days') {
+    const past = new Date()
+    past.setDate(today.getDate() - 7)
+    startDate.value = formatDateStr(past)
+    endDate.value = formatDateStr(today)
+  } else if (preset === '30days') {
+    const past = new Date()
+    past.setDate(today.getDate() - 30)
+    startDate.value = formatDateStr(past)
+    endDate.value = formatDateStr(today)
+  } else if (preset === 'this_month') {
+    const firstDay = new Date(today.getFullYear(), today.getMonth(), 1)
+    startDate.value = formatDateStr(firstDay)
+    endDate.value = formatDateStr(today)
+  } else if (preset === 'all') {
+    startDate.value = ''
+    endDate.value = ''
+  }
+  loadReports()
+}
 
 // Data
 const shipmentReport = ref(null)
@@ -146,40 +176,85 @@ onMounted(loadReports)
       <span>{{ notice }}</span>
     </div>
 
-    <!-- Filter Bar -->
-    <section class="mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-      <form @submit.prevent="loadReports" class="flex flex-wrap items-center gap-3 text-xs">
-        <div class="flex items-center gap-2">
-          <Calendar :size="16" class="text-slate-400" />
-          <span class="font-semibold text-slate-700">Periode:</span>
+    <!-- Minimalist & Modern Period Filter Bar -->
+    <section class="mt-6 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
+      <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
+        <!-- Quick Preset Pills -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="mr-1 font-semibold text-slate-400 text-[11px] uppercase tracking-wider">Periode:</span>
+          <button
+            type="button"
+            @click="applyPreset('all')"
+            class="rounded-xl px-3 py-1.5 font-semibold transition"
+            :class="selectedPreset === 'all' ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200'"
+          >
+            Semua Data
+          </button>
+          <button
+            type="button"
+            @click="applyPreset('today')"
+            class="rounded-xl px-3 py-1.5 font-semibold transition"
+            :class="selectedPreset === 'today' ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200'"
+          >
+            Hari Ini
+          </button>
+          <button
+            type="button"
+            @click="applyPreset('7days')"
+            class="rounded-xl px-3 py-1.5 font-semibold transition"
+            :class="selectedPreset === '7days' ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200'"
+          >
+            7 Hari Terakhir
+          </button>
+          <button
+            type="button"
+            @click="applyPreset('30days')"
+            class="rounded-xl px-3 py-1.5 font-semibold transition"
+            :class="selectedPreset === '30days' ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200'"
+          >
+            30 Hari
+          </button>
+          <button
+            type="button"
+            @click="applyPreset('this_month')"
+            class="rounded-xl px-3 py-1.5 font-semibold transition"
+            :class="selectedPreset === 'this_month' ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200'"
+          >
+            Bulan Ini
+          </button>
         </div>
-        <input
-          v-model="startDate"
-          type="date"
-          class="input w-auto text-xs py-1.5"
-          placeholder="Mulai tanggal"
-        />
-        <span class="text-slate-400">s/d</span>
-        <input
-          v-model="endDate"
-          type="date"
-          class="input w-auto text-xs py-1.5"
-          placeholder="Sampai tanggal"
-        />
 
-        <button type="submit" :disabled="loading" class="primary-btn py-1.5 text-xs">
-          <Filter :size="14" />
-          <span>Terapkan Filter</span>
-        </button>
+        <!-- Custom Date Range Capsule -->
+        <form @submit.prevent="selectedPreset = 'custom'; loadReports()" class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-slate-600 focus-within:border-teal-500 focus-within:bg-white transition">
+            <Calendar :size="14" class="text-slate-400 mr-2 shrink-0" />
+            <input
+              v-model="startDate"
+              type="date"
+              @change="selectedPreset = 'custom'"
+              class="bg-transparent text-xs text-slate-700 outline-none w-28 cursor-pointer"
+              title="Mulai tanggal"
+            />
+            <span class="text-slate-300 mx-1.5 font-light">—</span>
+            <input
+              v-model="endDate"
+              type="date"
+              @change="selectedPreset = 'custom'"
+              class="bg-transparent text-xs text-slate-700 outline-none w-28 cursor-pointer"
+              title="Sampai tanggal"
+            />
+          </div>
 
-        <button
-          type="button"
-          @click="startDate = ''; endDate = ''; loadReports()"
-          class="secondary-btn py-1.5 text-xs"
-        >
-          Reset Filter
-        </button>
-      </form>
+          <button
+            type="submit"
+            :disabled="loading || (!startDate && !endDate)"
+            class="rounded-xl bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-1.5 text-xs font-semibold shadow-xs disabled:opacity-40 transition flex items-center gap-1.5"
+          >
+            <Loader2 v-if="loading" :size="13" class="animate-spin" />
+            <span v-else>Filter</span>
+          </button>
+        </form>
+      </div>
     </section>
 
     <!-- Navigation Tabs -->
@@ -199,7 +274,7 @@ onMounted(loadReports)
         :class="activeTab === 'billings' ? 'border-teal-600 text-teal-800 font-bold' : 'border-transparent text-slate-500 hover:text-slate-800'"
       >
         <FileText :size="16" />
-        Pendapatan & Tagihan Invoice
+        Rekap Pendapatan Kas COD Pickup
       </button>
 
       <button
@@ -259,33 +334,28 @@ onMounted(loadReports)
 
     <!-- TAB 2: BILLINGS REPORT -->
     <div v-else-if="activeTab === 'billings' && billingReport" class="mt-6 space-y-6">
-      <div class="grid gap-4 sm:grid-cols-4">
+      <div class="grid gap-4 sm:grid-cols-3">
         <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <span class="text-xs font-semibold text-slate-500">Total Faktur / Invoice</span>
+          <span class="text-xs font-semibold text-slate-500">Total Faktur Tagihan COD</span>
           <div class="mt-2 text-2xl font-black text-slate-900">
-            {{ billingReport.summary?.total_invoices || 0 }}
-          </div>
-        </div>
-
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <span class="text-xs font-semibold text-slate-500">Nilai Tagihan Bruto</span>
-          <div class="mt-2 text-xl font-black text-slate-900">
-            {{ formatRupiah(billingReport.summary?.total_amount) }}
+            {{ billingReport.summary?.total_invoices || 0 }} <span class="text-sm font-normal text-slate-500">invoice</span>
           </div>
         </div>
 
         <div class="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 shadow-xs">
-          <span class="text-xs font-semibold text-emerald-800">Tagihan Sudah Dibayar (Lunas)</span>
+          <span class="text-xs font-semibold text-emerald-800">Kas COD Diterima (Lunas via Kurir)</span>
           <div class="mt-2 text-xl font-black text-emerald-700">
             {{ formatRupiah(billingReport.summary?.total_paid) }}
           </div>
+          <p class="mt-1 text-[11px] text-emerald-600">Ongkir tunai telah diterima kurir saat pickup.</p>
         </div>
 
         <div class="rounded-2xl border border-amber-200 bg-amber-50/50 p-5 shadow-xs">
-          <span class="text-xs font-semibold text-amber-800">Tagihan Belum Lunas</span>
+          <span class="text-xs font-semibold text-amber-800">Estimasi COD Menunggu Pickup</span>
           <div class="mt-2 text-xl font-black text-amber-700">
             {{ formatRupiah(billingReport.summary?.total_unpaid) }}
           </div>
+          <p class="mt-1 text-[11px] text-amber-600">Akan ditagihkan saat kurir tiba di pengirim.</p>
         </div>
       </div>
     </div>
