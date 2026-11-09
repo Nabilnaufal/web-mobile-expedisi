@@ -155,9 +155,34 @@ onBeforeUnmount(stopScanner)
         <p v-if="notice" class="alert-success mt-5">{{ notice }}</p>
         <div v-if="loading" class="mt-5 h-52 animate-pulse rounded-xl bg-slate-100" />
         <div v-else-if="shipment" class="mt-5">
-          <div class="rounded-xl bg-slate-50 p-4"><div class="flex items-start justify-between gap-3"><div><span class="eyebrow">NOMOR RESI</span><b class="mt-2 block text-lg">{{ shipment.tracking_number }}</b></div><StatusPill :value="shipment.current_status" /></div><p class="mt-4 text-sm font-semibold text-slate-800">{{ shipment.item_name || 'Paket' }}</p><p class="mt-1 text-xs leading-5 text-slate-500">{{ shipment.destination_region?.full_name || 'Tujuan tidak tersedia' }} · {{ shipment.weight }} kg</p></div>
+          <div class="rounded-xl bg-slate-50 p-4">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <span class="eyebrow">NOMOR RESI</span>
+                <b class="mt-2 block text-lg">{{ shipment.tracking_number }}</b>
+              </div>
+              <StatusPill :value="shipment.current_status" />
+            </div>
+            <p class="mt-4 text-sm font-semibold text-slate-800">{{ shipment.item_name || 'Paket' }}</p>
+            <p class="mt-1 text-xs leading-5 text-slate-500">
+              {{ shipment.destination_region?.full_name || 'Tujuan tidak tersedia' }} · {{ shipment.weight }} kg
+            </p>
+
+            <!-- Info Tagihan Ongkir COD yang Harus Diterima Kurir saat Pickup -->
+            <div v-if="canPickup && shipment.shipping_cost" class="mt-3.5 rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs">
+              <span class="font-bold text-amber-900 block">💵 Tagih Ongkir Tunai (COD Pickup) ke Pengirim:</span>
+              <div class="mt-1 flex items-baseline justify-between">
+                <span class="text-amber-800">Jumlah yang harus diterima kurir:</span>
+                <b class="text-base font-black text-amber-900">Rp {{ Number(shipment.shipping_cost).toLocaleString('id-ID') }}</b>
+              </div>
+              <p class="mt-1 text-[11px] text-amber-700 leading-4">Pastikan uang tunai ongkir sudah diterima sebelum mencatat pickup selesai.</p>
+            </div>
+          </div>
           <div class="mt-5 grid gap-3">
-            <button v-if="canPickup" class="primary-btn w-full justify-center bg-amber-500 hover:bg-amber-600" :disabled="actionLoading" @click="updateStatus('berhasil_pickup')"><Truck :size="18" />{{ actionLoading ? 'Mencatat pickup…' : 'Catat Berhasil Pickup' }}</button>
+            <button v-if="canPickup" class="primary-btn w-full justify-center bg-amber-500 hover:bg-amber-600" :disabled="actionLoading" @click="updateStatus('berhasil_pickup')">
+              <Truck :size="18" />
+              {{ actionLoading ? 'Mencatat pickup & pelunasan…' : 'Terima Uang Ongkir & Catat Pickup Selesai' }}
+            </button>
             <div v-if="pickedUp" class="flex items-center gap-2 rounded-xl bg-sky-50 p-4 text-sm font-semibold text-sky-800"><CheckCircle2 :size="19" /> Paket berhasil di-pickup. Bawa ke gudang/hub untuk scan penerimaan staff gudang.</div>
             <button v-if="canDeliver" class="primary-btn w-full justify-center bg-emerald-600 hover:bg-emerald-700" :disabled="actionLoading" @click="updateStatus('diterima')"><CheckCircle2 :size="18" />{{ actionLoading ? 'Mencatat serah terima…' : 'Catat Paket Diterima Penerima' }}</button>
             <div v-if="completed" class="flex items-center gap-2 rounded-xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-800"><CheckCircle2 :size="19" /> Paket sudah diserahkan & diterima oleh penerima.</div>

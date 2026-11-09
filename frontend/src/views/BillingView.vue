@@ -22,18 +22,10 @@ const actionLoading = ref(null)
 const error = ref('')
 const notice = ref('')
 
+// Data billings
 const billings = ref([])
 const statusFilter = ref('')
 const searchQuery = ref('')
-
-// Payment confirmation modal
-const showConfirmModal = ref(false)
-const selectedBilling = ref(null)
-const confirmForm = ref({
-  payment_reference: '',
-  notes: '',
-})
-const confirmLoading = ref(false)
 
 async function loadBillings() {
   loading.value = true
@@ -62,33 +54,6 @@ const filteredBillings = computed(() => {
     return true
   })
 })
-
-function openConfirmModal(billing) {
-  selectedBilling.value = billing
-  confirmForm.value = {
-    payment_reference: 'TRF-' + Date.now().toString().slice(-6),
-    notes: 'Pembayaran dikonfirmasi lunas oleh Kepala Gudang via transfer bank.',
-  }
-  showConfirmModal.value = true
-}
-
-async function submitConfirmPayment() {
-  if (!selectedBilling.value) return
-  confirmLoading.value = true
-  error.value = ''
-  notice.value = ''
-  try {
-    const updated = await adminApi.confirmPayment(selectedBilling.value.id, confirmForm.value)
-    notice.value = `Invoice ${selectedBilling.value.invoice_number} berhasil dikonfirmasi Lunas!`
-    showConfirmModal.value = false
-    selectedBilling.value = null
-    await loadBillings()
-  } catch (e) {
-    error.value = e.message || 'Gagal mengonfirmasi pembayaran'
-  } finally {
-    confirmLoading.value = false
-  }
-}
 
 async function downloadBillingCsv() {
   try {
@@ -128,10 +93,10 @@ onMounted(loadBillings)
   <AppShell>
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <span class="eyebrow">KEUANGAN & PENAGIHAN</span>
-        <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Billing & Tagihan Pengiriman</h1>
+        <span class="eyebrow">KEUANGAN & KAS PICKUP</span>
+        <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Billing & Kas Pembayaran COD Pickup</h1>
         <p class="mt-2 text-sm text-slate-500">
-          Kelola penagihan invoice pengirim (supplier), pantau status pembayaran, dan konfirmasi pelunasan.
+          Monitoring tagihan ongkir pengiriman. Pembayaran ongkir ditagih tunai (COD) oleh kurir saat menjemput paket dari pengirim dan tercatat lunas otomatis.
         </p>
       </div>
 
@@ -140,7 +105,7 @@ onMounted(loadBillings)
         class="secondary-btn flex items-center gap-2 text-xs"
       >
         <FileSpreadsheet :size="16" class="text-emerald-600" />
-        <span>Ekspor Tagihan ke CSV/Excel</span>
+        <span>Ekspor Rekap Tagihan ke CSV/Excel</span>
       </button>
     </div>
 
@@ -198,10 +163,9 @@ onMounted(loadBillings)
               <th class="px-4 py-3 font-semibold">No Invoice & Resi</th>
               <th class="px-4 py-3 font-semibold">Pengirim (Supplier)</th>
               <th class="px-4 py-3 font-semibold">Jumlah Tagihan</th>
-              <th class="px-4 py-3 font-semibold text-center">Status</th>
-              <th class="px-4 py-3 font-semibold">Referensi Bayar</th>
-              <th class="px-4 py-3 font-semibold">Tgl Invoice</th>
-              <th class="px-4 py-3 font-semibold text-right">Aksi</th>
+              <th class="px-4 py-3 font-semibold text-center">Status Pembayaran</th>
+              <th class="px-4 py-3 font-semibold">Referensi Bayar & Catatan Kas</th>
+              <th class="px-4 py-3 font-semibold text-right">Tgl Invoice</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
@@ -226,31 +190,20 @@ onMounted(loadBillings)
                   class="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
                   :class="b.status === 'paid' || b.status?.value === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
                 >
-                  {{ (b.status === 'paid' || b.status?.value === 'paid') ? 'Lunas' : 'Belum Lunas' }}
+                  {{ (b.status === 'paid' || b.status?.value === 'paid') ? 'Lunas (COD)' : 'Menunggu Pickup' }}
                 </span>
               </td>
-              <td class="px-4 py-3.5 font-mono text-slate-600">
-                {{ b.payment_reference || '-' }}
+              <td class="px-4 py-3.5 text-slate-600">
+                <div class="font-mono font-semibold text-emerald-700" v-if="b.payment_reference">{{ b.payment_reference }}</div>
+                <div v-else class="text-slate-400 font-mono">-</div>
+                <div v-if="b.notes" class="text-[11px] text-slate-500 mt-0.5 truncate max-w-sm" :title="b.notes">{{ b.notes }}</div>
               </td>
-              <td class="px-4 py-3.5 text-slate-500">
+              <td class="px-4 py-3.5 text-slate-500 text-right">
                 {{ formatDate(b.created_at) }}
-              </td>
-              <td class="px-4 py-3.5 text-right">
-                <button
-                  v-if="b.status !== 'paid' && b.status?.value !== 'paid'"
-                  @click="openConfirmModal(b)"
-                  class="primary-btn py-1 px-3 text-xs"
-                >
-                  Konfirmasi Lunas
-                </button>
-                <span v-else class="text-[11px] font-semibold text-emerald-700 flex items-center justify-end gap-1">
-                  <CheckCircle2 :size="13" />
-                  Lunas
-                </span>
               </td>
             </tr>
             <tr v-if="filteredBillings.length === 0">
-              <td colspan="7" class="py-8 text-center text-slate-400">
+              <td colspan="6" class="py-8 text-center text-slate-400">
                 Tidak ada data tagihan yang sesuai dengan filter.
               </td>
             </tr>
@@ -258,82 +211,5 @@ onMounted(loadBillings)
         </table>
       </div>
     </article>
-
-    <!-- Modal Konfirmasi Pelunasan -->
-    <div
-      v-if="showConfirmModal && selectedBilling"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
-    >
-      <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h3 class="font-bold text-slate-900 flex items-center gap-2">
-            <CheckCircle2 :size="18" class="text-emerald-600" />
-            Konfirmasi Pembayaran Lunas
-          </h3>
-          <button
-            @click="showConfirmModal = false"
-            class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div class="mt-4 rounded-xl bg-slate-50 p-4 text-xs space-y-1.5 text-slate-600 border border-slate-100">
-          <div class="flex justify-between">
-            <span>No Invoice:</span>
-            <b class="font-mono text-slate-900">{{ selectedBilling.invoice_number }}</b>
-          </div>
-          <div class="flex justify-between">
-            <span>Supplier / Pengirim:</span>
-            <b class="text-slate-900">{{ selectedBilling.supplier?.name || '-' }}</b>
-          </div>
-          <div class="flex justify-between">
-            <span>Jumlah Tagihan:</span>
-            <b class="text-emerald-700 text-sm">{{ formatRupiah(selectedBilling.amount) }}</b>
-          </div>
-        </div>
-
-        <form @submit.prevent="submitConfirmPayment" class="mt-4 space-y-3.5 text-xs">
-          <div>
-            <label class="block font-semibold text-slate-700 mb-1">Nomor Referensi / Bukti Transfer</label>
-            <input
-              v-model="confirmForm.payment_reference"
-              class="input font-mono"
-              placeholder="Contoh: TRF-BCA-892189"
-              required
-            />
-          </div>
-
-          <div>
-            <label class="block font-semibold text-slate-700 mb-1">Catatan Verifikasi</label>
-            <textarea
-              v-model="confirmForm.notes"
-              class="input"
-              rows="2"
-              placeholder="Catatan tambahan (opsional)"
-            ></textarea>
-          </div>
-
-          <div class="mt-6 flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              @click="showConfirmModal = false"
-              class="secondary-btn"
-              :disabled="confirmLoading"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              class="primary-btn bg-emerald-600 hover:bg-emerald-700"
-              :disabled="confirmLoading"
-            >
-              <Loader2 v-if="confirmLoading" :size="14" class="animate-spin" />
-              <span v-else>Konfirmasi Lunas</span>
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
   </AppShell>
 </template>

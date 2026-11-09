@@ -150,6 +150,21 @@ class DriverController extends BaseApiController
             ]
         );
 
+        if ($validated['status'] === ShipmentStatus::BERHASIL_PICKUP->value) {
+            // COD Ongkir saat Pickup: otomatis tandai billing lunas diterima kurir tunai
+            $billing = $shipment->billing;
+            if ($billing && $billing->status !== \App\Enums\BillingStatus::PAID) {
+                $driverName = $request->user()->name ?? 'Kurir';
+                $billing->update([
+                    'status' => \App\Enums\BillingStatus::PAID,
+                    'paid_at' => now(),
+                    'confirmed_by' => $request->user()->id,
+                    'payment_reference' => 'COD-PICKUP-' . str_pad($request->user()->id, 4, '0', STR_PAD_LEFT),
+                    'notes' => "Ongkir tunai (COD) sebesar Rp " . number_format($billing->amount, 0, ',', '.') . " diterima langsung oleh {$driverName} saat pickup barang.",
+                ]);
+            }
+        }
+
         if ($validated['status'] === ShipmentStatus::DITERIMA->value && $manifestItem) {
             $manifestItem->update(['delivered_at' => now()]);
         }
