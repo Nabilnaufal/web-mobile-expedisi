@@ -16,11 +16,11 @@ const roleName = { kepala_gudang: 'Kepala Gudang', warehouse_staff: 'Warehouse S
 const roleMenus = {
   kepala_gudang: [
     { label: 'Dashboard', to: '/', icon: LayoutDashboard }, { label: 'Operasional gudang', to: '/operations/queue', icon: ClipboardCheck },
-    { label: 'Distribusi kendaraan', to: '/distribution', icon: Truck }, { label: 'Monitoring algoritma', to: '/operations/algorithm', icon: ChartNoAxesCombined }, { label: 'Pengguna & armada', to: '/operations/admin', icon: Users },
+    { label: 'Distribusi kendaraan', to: '/distribution', icon: Truck }, { label: 'Pengguna & armada', to: '/operations/admin', icon: Users },
   ],
   warehouse_staff: [
     { label: 'Dashboard', to: '/', icon: LayoutDashboard }, { label: 'Scan & antrean', to: '/operations/queue', icon: ScanLine },
-    { label: 'Distribusi kendaraan', to: '/distribution', icon: Truck }, { label: 'Hasil algoritma', to: '/operations/algorithm', icon: ChartNoAxesCombined },
+    { label: 'Distribusi kendaraan', to: '/distribution', icon: Truck },
   ],
   supplier: [
     { label: 'Dashboard', to: '/', icon: LayoutDashboard }, { label: 'Buat pengiriman', to: '/shipments/new', icon: PackagePlus }, { label: 'Lacak resi', to: '/track', icon: MapPin }, { label: 'Profil', to: '/profile', icon: UserRound },

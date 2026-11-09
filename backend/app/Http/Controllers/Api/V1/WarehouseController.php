@@ -257,9 +257,9 @@ class WarehouseController extends BaseApiController
 
     public function scanHistory(Request $request): JsonResponse
     {
-        $histories = ShipmentStatusHistory::with(['shipment', 'user', 'vehicle'])
+        $histories = ShipmentStatusHistory::with(['shipment.service', 'shipment.destinationRegion', 'user', 'vehicle'])
             ->orderBy('changed_at', 'desc')
-            ->paginate($request->query('per_page', 30));
+            ->paginate($request->query('per_page', 50));
 
         return $this->successResponse($histories->items(), 'Riwayat scan berhasil dimuat');
     }
