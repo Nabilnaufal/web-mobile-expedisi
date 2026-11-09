@@ -30,7 +30,7 @@ class DemoShipmentSeeder extends Seeder
         $serviceReguler = Service::where('code', 'REG')->first();
         $serviceEkonomi = Service::where('code', 'EKO')->first();
 
-        $regionMMTC = Region::where('zone_code', 'SUMUT_HUB')->first();
+        $regionMMTC = Region::where('zone_code', 'MMTC')->first() ?: Region::where('external_provider_id', '3556')->first();
         $regionMedan = Region::where('zone_code', 'MEDAN_KOTA')->first();
         $regionDeliSerdang = Region::where('zone_code', 'DELI_SERDANG')->first();
         $regionBinjai = Region::where('zone_code', 'BINJAI')->first();
@@ -83,6 +83,12 @@ class DemoShipmentSeeder extends Seeder
             $ratePerKg = ($s['service']->code === 'EKO') ? 8500.0 : 10000.0;
             $cost = max(10000.0, round($s['weight'] * $ratePerKg, 2));
 
+            // Koordinat simulasi realistis sekitar Medan Estate MMTC & Medan Kota
+            $pickupLat = 3.6067 + (rand(-15, 15) / 1000.0);
+            $pickupLng = 98.7186 + (rand(-15, 15) / 1000.0);
+            $deliveryLat = 3.5850 + (rand(-30, 30) / 1000.0);
+            $deliveryLng = 98.6750 + (rand(-30, 30) / 1000.0);
+
             $shipment = Shipment::create([
                 'tracking_number' => $trackingNum,
                 'supplier_id' => ($seq % 2 === 0) ? $supplier1->id : $supplier2->id,
@@ -92,6 +98,14 @@ class DemoShipmentSeeder extends Seeder
                 'service_id' => $s['service']->id,
                 'origin_region_id' => $regionMMTC->id,
                 'destination_region_id' => $s['dest']->id,
+                'pickup_address' => 'Jl. Willem Iskandar No. ' . rand(10, 99) . ', Komplek MMTC',
+                'pickup_latitude' => $pickupLat,
+                'pickup_longitude' => $pickupLng,
+                'delivery_address' => 'Jl. Katamso No. ' . rand(10, 150) . ', ' . ($s['dest']->district_name ?? 'Medan Kota'),
+                'delivery_latitude' => $deliveryLat,
+                'delivery_longitude' => $deliveryLng,
+                'recipient_name' => 'Bapak ' . (($seq % 2 === 0) ? 'Rudi' : 'Hadi') . ' Santoso',
+                'recipient_phone' => '0821' . rand(10000000, 99999999),
                 'item_name' => $s['name'],
                 'quantity' => 1,
                 'weight' => $s['weight'],
