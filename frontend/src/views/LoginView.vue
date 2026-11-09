@@ -19,7 +19,10 @@ async function submit() {
   error.value = ''
   try {
     await login(email.value, password.value)
-    router.push(state.user?.role === 'customer' ? '/track' : '/')
+    const role = state.user?.role
+    if (role === 'customer') router.push('/track')
+    else if (role === 'kepala_gudang') router.push('/operations/admin')
+    else router.push('/')
   } catch (e) {
     error.value = e.message
   } finally {
@@ -131,10 +134,16 @@ async function submit() {
           </button>
         </form>
 
-        <div class="mt-8 border-t border-slate-100 pt-6 text-center">
+        <div class="mt-8 border-t border-slate-100 pt-6 text-center space-y-3">
+          <RouterLink
+            to="/register"
+            class="block text-sm font-semibold text-blue-600 transition hover:text-blue-800"
+          >
+            Belum punya akun? Daftar di sini
+          </RouterLink>
           <RouterLink
             to="/track"
-            class="text-xs font-semibold text-slate-500 transition hover:text-blue-700"
+            class="block text-xs font-semibold text-slate-500 transition hover:text-blue-700"
           >
             Lacak paket tanpa masuk →
           </RouterLink>

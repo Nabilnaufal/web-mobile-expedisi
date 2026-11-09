@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuth } from '../stores/auth'
 import LoginView from '../views/LoginView.vue'
+import RegisterView from '../views/RegisterView.vue'
 import DashboardView from '../views/DashboardView.vue'
 import OperationsView from '../views/OperationsView.vue'
 import DistributionView from '../views/DistributionView.vue'
@@ -14,6 +15,7 @@ import BillingView from '../views/BillingView.vue'
 
 const routes = [
   { path: '/login', component: LoginView, meta: { public: true } },
+  { path: '/register', component: RegisterView, meta: { public: true } },
   { path: '/track', component: TrackingView, meta: { public: true } },
   { path: '/', component: DashboardView, meta: { roles: ['warehouse_staff', 'supplier', 'driver'] } },
   { path: '/operations/:section', component: OperationsView, meta: { roles: ['warehouse_staff', 'kepala_gudang'] } },
@@ -46,6 +48,11 @@ router.beforeEach((to) => {
     return '/'
   }
   if (to.path === '/login' && isLoggedIn.value) {
+    if (state.user?.role === 'customer') return '/track'
+    if (state.user?.role === 'kepala_gudang') return '/operations/admin'
+    return '/'
+  }
+  if (to.path === '/register' && isLoggedIn.value) {
     if (state.user?.role === 'customer') return '/track'
     if (state.user?.role === 'kepala_gudang') return '/operations/admin'
     return '/'

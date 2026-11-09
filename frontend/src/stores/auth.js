@@ -11,6 +11,13 @@ export const useAuth = () => {
     state.user = data.user
     return data.user
   }
+  async function register(payload) {
+    const data = await authApi.register({ ...payload, device_name: 'PT Antar Barang Web' })
+    localStorage.setItem('antar-barang-token', data.token)
+    localStorage.setItem('antar-barang-user', JSON.stringify(data.user))
+    state.user = data.user
+    return data.user
+  }
   async function restore() {
     if (!localStorage.getItem('antar-barang-token')) { state.ready = true; return }
     try {
@@ -22,5 +29,5 @@ export const useAuth = () => {
     try { if (localStorage.getItem('antar-barang-token')) await authApi.logout() } catch { /* local session still must end */ }
     localStorage.removeItem('antar-barang-token'); localStorage.removeItem('antar-barang-user'); state.user = null
   }
-  return { state, isLoggedIn, login, restore, logout }
+  return { state, isLoggedIn, login, register, restore, logout }
 }

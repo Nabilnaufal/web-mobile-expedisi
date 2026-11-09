@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Models\CustomerProfile;
+use App\Models\SupplierProfile;
 use App\Models\User;
 use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
@@ -59,6 +61,67 @@ class AuthController extends BaseApiController
                 'phone' => $user->phone,
             ],
         ], 'Login berhasil');
+    }
+
+    public function register(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255|unique:users,email',
+            'password' => 'required|string|min:6',
+            'role' => 'required|string|in:supplier,customer',
+            'phone' => 'required|string|max:25',
+            'address' => 'nullable|string|max:500',
+            'company_name' => 'nullable|string|max:255',
+        ], [
+            'role.in' => 'Pendaftaran mandiri hanya diperbolehkan untuk akun Penerima (Customer) atau Pengirim (Supplier). Akun staf gudang dan driver dikelola oleh Kepala Gudang.',
+            'email.unique' => 'Email ini sudah terdaftar. Silakan gunakan email lain atau masuk ke akun Anda.',
+            'password.min' => 'Password minimal terdiri dari 6 karakter.',
+        ]);
+
+        $user = User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'role' => $validated['role'],
+            'phone' => $validated['phone'],
+            'is_active' => true,
+            'email_verified_at' => now(),
+        ]);
+
+        if ($validated['role'] === 'supplier') {
+            SupplierProfile::create([
+                'user_id' => $user->id,
+                'company_name' => $validated['company_name'] ?? $validated['name'],
+                'contact_name' => $validated['name'],
+                'phone' => $validated['phone'],
+                'address' => $validated['address'] ?? '-',
+            ]);
+        } elseif ($validated['role'] === 'customer') {
+            CustomerProfile::create([
+                'user_id' => $user->id,
+                'name' => $validated['name'],
+                'phone' => $validated['phone'],
+                'address' => $validated['address'] ?? '-',
+            ]);
+        }
+
+        $deviceName = $request->input('device_name', 'PT Antar Barang Web');
+        $token = $user->createToken($deviceName)->plainTextToken;
+
+        $this->auditLogService->log('auth.register', $user, null, ['role' => $user->role->value], $user, $request);
+
+        return $this->successResponse([
+            'token' => $token,
+            'token_type' => 'Bearer',
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role->value,
+                'phone' => $user->phone,
+            ],
+        ], 'Pendaftaran akun berhasil', 201);
     }
 
     public function me(Request $request): JsonResponse
