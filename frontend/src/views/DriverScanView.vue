@@ -19,7 +19,8 @@ const shipmentStatus = computed(() => {
   const status = shipment.value?.current_status
   return typeof status === 'object' ? status?.value : status
 })
-const canPickup = computed(() => shipmentStatus.value === 'dijadwalkan')
+const canPickup = computed(() => shipmentStatus.value === 'menunggu_pickup')
+const pickedUp = computed(() => shipmentStatus.value === 'berhasil_pickup')
 const canDeliver = computed(() => shipmentStatus.value === 'dalam_pengiriman')
 const completed = computed(() => shipmentStatus.value === 'diterima')
 
@@ -73,6 +74,21 @@ async function findShipment() {
   shipment.value = null
   try {
     shipment.value = await driverApi.scanShipment(value)
+    // Otomatis update status sesuai tahap kurir:
+    // 1. Scan Pickup: menunggu_pickup -> berhasil_pickup
+    // 4. Scan Akhir: dalam_pengiriman -> diterima
+    const current = typeof shipment.value.current_status === 'object' 
+      ? shipment.value.current_status?.value 
+      : shipment.value.current_status
+    if (current === 'menunggu_pickup') {
+      await updateStatus('berhasil_pickup')
+    } else if (current === 'dalam_pengiriman') {
+      await updateStatus('diterima')
+    } else if (current === 'berhasil_pickup') {
+      notice.value = 'Paket sudah berhasil di-pickup sebelumnya. Siap diserahkan ke gudang/hub.'
+    } else if (current === 'diterima') {
+      notice.value = 'Paket sudah selesai diantar dan telah diterima oleh penerima.'
+    }
   } catch (exception) {
     error.value = exception.message
   } finally {
@@ -86,13 +102,14 @@ async function updateStatus(status) {
   error.value = ''
   notice.value = ''
   try {
+    const isPickup = status === 'berhasil_pickup'
     shipment.value = await driverApi.updateShipmentStatus(shipment.value.id, {
       status,
-      note: status === 'dalam_pengiriman' ? 'Paket berhasil diambil kurir setelah scan barcode.' : 'Paket diserahkan kepada penerima setelah scan barcode.',
+      note: isPickup ? 'Paket berhasil diambil kurir dari pengirim/merchant.' : 'Paket diserahkan kepada penerima setelah scan barcode.',
     })
-    notice.value = status === 'dalam_pengiriman'
-      ? 'Pickup berhasil dicatat. Paket sekarang dalam perjalanan.'
-      : 'Paket berhasil diserahkan dan penerimaan telah dicatat.'
+    notice.value = isPickup
+      ? 'Pickup berhasil dicatat! Paket berhasil diambil kurir dan siap dibawa ke gudang/hub.'
+      : 'Serah terima berhasil! Paket telah diserahkan dan diterima penerima.'
   } catch (exception) {
     error.value = exception.message
   } finally {
@@ -140,10 +157,11 @@ onBeforeUnmount(stopScanner)
         <div v-else-if="shipment" class="mt-5">
           <div class="rounded-xl bg-slate-50 p-4"><div class="flex items-start justify-between gap-3"><div><span class="eyebrow">NOMOR RESI</span><b class="mt-2 block text-lg">{{ shipment.tracking_number }}</b></div><StatusPill :value="shipment.current_status" /></div><p class="mt-4 text-sm font-semibold text-slate-800">{{ shipment.item_name || 'Paket' }}</p><p class="mt-1 text-xs leading-5 text-slate-500">{{ shipment.destination_region?.full_name || 'Tujuan tidak tersedia' }} · {{ shipment.weight }} kg</p></div>
           <div class="mt-5 grid gap-3">
-            <button v-if="canPickup" class="primary-btn w-full justify-center bg-amber-500 hover:bg-amber-600" :disabled="actionLoading" @click="updateStatus('dalam_pengiriman')"><Truck :size="18" />{{ actionLoading ? 'Mencatat pickup…' : 'Ambil paket' }}</button>
-            <button v-if="canDeliver" class="primary-btn w-full justify-center bg-emerald-600 hover:bg-emerald-700" :disabled="actionLoading" @click="updateStatus('diterima')"><CheckCircle2 :size="18" />{{ actionLoading ? 'Mencatat serah terima…' : 'Serahkan paket' }}</button>
-            <div v-if="completed" class="flex items-center gap-2 rounded-xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-800"><CheckCircle2 :size="19" /> Paket sudah diterima oleh penerima.</div>
-            <p v-if="!canPickup && !canDeliver && !completed" class="rounded-xl bg-slate-50 p-4 text-xs leading-5 text-slate-600">Paket belum berada pada tahap yang dapat diproses kurir. Status saat ini: <b>{{ shipment.current_status }}</b>.</p>
+            <button v-if="canPickup" class="primary-btn w-full justify-center bg-amber-500 hover:bg-amber-600" :disabled="actionLoading" @click="updateStatus('berhasil_pickup')"><Truck :size="18" />{{ actionLoading ? 'Mencatat pickup…' : 'Catat Berhasil Pickup' }}</button>
+            <div v-if="pickedUp" class="flex items-center gap-2 rounded-xl bg-sky-50 p-4 text-sm font-semibold text-sky-800"><CheckCircle2 :size="19" /> Paket berhasil di-pickup. Bawa ke gudang/hub untuk scan penerimaan staff gudang.</div>
+            <button v-if="canDeliver" class="primary-btn w-full justify-center bg-emerald-600 hover:bg-emerald-700" :disabled="actionLoading" @click="updateStatus('diterima')"><CheckCircle2 :size="18" />{{ actionLoading ? 'Mencatat serah terima…' : 'Catat Paket Diterima Penerima' }}</button>
+            <div v-if="completed" class="flex items-center gap-2 rounded-xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-800"><CheckCircle2 :size="19" /> Paket sudah diserahkan & diterima oleh penerima.</div>
+            <p v-if="!canPickup && !pickedUp && !canDeliver && !completed" class="rounded-xl bg-slate-50 p-4 text-xs leading-5 text-slate-600">Paket sedang dalam proses gudang/hub. Status saat ini: <b>{{ shipment.current_status }}</b>.</p>
           </div>
         </div>
         <div v-else-if="!error" class="grid min-h-52 place-items-center rounded-xl bg-slate-50 p-6 text-center"><div><Package :size="28" class="mx-auto text-slate-300" /><p class="mt-3 text-sm font-semibold text-slate-600">Belum ada paket dipilih</p><p class="mt-1 text-xs text-slate-500">Scan barcode pada label paket untuk memulai.</p></div></div>

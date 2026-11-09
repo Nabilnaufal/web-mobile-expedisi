@@ -95,11 +95,16 @@ class DriverController extends BaseApiController
             return $this->errorResponse('Nomor resi tidak ditemukan.', [], 'NOT_FOUND', 404);
         }
 
+        $isPickup = in_array($shipment->current_status, [
+            ShipmentStatus::MENUNGGU_PICKUP,
+            ShipmentStatus::BERHASIL_PICKUP,
+        ], true);
+
         $isAssigned = $shipment->manifestItems()
             ->whereHas('manifest', fn ($q) => $q->where('driver_id', $request->user()->id))
             ->exists();
 
-        if (!$isAssigned) {
+        if (!$isPickup && !$isAssigned) {
             return $this->errorResponse('Paket ini tidak termasuk dalam manifest Anda.', [], 'FORBIDDEN', 403);
         }
 
@@ -108,22 +113,30 @@ class DriverController extends BaseApiController
 
     public function updateShipmentStatus(Request $request, Shipment $shipment): JsonResponse
     {
+        $validated = $request->validate([
+            'status' => 'required|in:berhasil_pickup,dalam_pengiriman,diterima',
+            'note' => 'nullable|string',
+        ]);
+
+        $isPickupAction = $validated['status'] === ShipmentStatus::BERHASIL_PICKUP->value;
+
         $isAssigned = $shipment->manifestItems()
             ->whereHas('manifest', fn ($q) => $q->where('driver_id', $request->user()->id))
             ->exists();
 
-        if (!$isAssigned) {
+        if (!$isPickupAction && !$isAssigned) {
             return $this->errorResponse('Akses ditolak. Anda tidak berhak memperbarui status paket ini.', [], 'FORBIDDEN', 403);
         }
-
-        $validated = $request->validate([
-            'status' => 'required|in:dalam_pengiriman,diterima',
-            'note' => 'nullable|string',
-        ]);
 
         $manifestItem = $shipment->manifestItems()
             ->whereHas('manifest', fn ($q) => $q->where('driver_id', $request->user()->id))
             ->first();
+
+        $defaultNote = match ($validated['status']) {
+            ShipmentStatus::BERHASIL_PICKUP->value => 'Paket berhasil di-pickup oleh kurir dari pengirim/merchant',
+            ShipmentStatus::DITERIMA->value => 'Paket telah diserahkan dan diterima oleh penerima',
+            default => 'Status diperbarui oleh kurir via Mobile API',
+        };
 
         $updated = $this->statusService->transition(
             $shipment,
@@ -132,7 +145,7 @@ class DriverController extends BaseApiController
             [
                 'manifest_id' => $manifestItem?->manifest_id,
                 'vehicle_id' => $manifestItem?->manifest?->vehicle_id,
-                'note' => $validated['note'] ?? 'Status diperbarui oleh kurir via Mobile API',
+                'note' => $validated['note'] ?? $defaultNote,
                 'source' => 'mobile',
             ]
         );

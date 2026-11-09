@@ -5,6 +5,7 @@ namespace App\Enums;
 enum ShipmentStatus: string
 {
     case MENUNGGU_PICKUP = 'menunggu_pickup';
+    case BERHASIL_PICKUP = 'berhasil_pickup';
     case DITERIMA_DI_GUDANG = 'diterima_di_gudang';
     case DALAM_SORTIR = 'dalam_sortir';
     case DALAM_PERSIAPAN = 'dalam_persiapan';
@@ -22,18 +23,28 @@ enum ShipmentStatus: string
 
         return match ($this) {
             self::MENUNGGU_PICKUP => in_array($target, [
+                self::BERHASIL_PICKUP,
                 self::DITERIMA_DI_GUDANG,
+                self::DALAM_PENGIRIMAN,
+                self::DIBATALKAN,
+            ]),
+            self::BERHASIL_PICKUP => in_array($target, [
+                self::DITERIMA_DI_GUDANG,
+                self::DALAM_PENGIRIMAN,
                 self::DIBATALKAN,
             ]),
             self::DITERIMA_DI_GUDANG => in_array($target, [
                 self::DALAM_SORTIR,
+                self::DALAM_PENGIRIMAN,
                 self::DIBATALKAN,
             ]),
             self::DALAM_SORTIR => in_array($target, [
                 self::DALAM_PERSIAPAN,
+                self::DALAM_PENGIRIMAN,
             ]),
             self::DALAM_PERSIAPAN => in_array($target, [
                 self::DIJADWALKAN,
+                self::DALAM_PENGIRIMAN,
             ]),
             self::DIJADWALKAN => in_array($target, [
                 self::DALAM_PENGIRIMAN,

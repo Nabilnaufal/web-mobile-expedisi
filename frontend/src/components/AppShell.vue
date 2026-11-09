@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Bell, ChartNoAxesCombined, CheckCircle2, ChevronRight, ClipboardCheck, Clock3, LayoutDashboard, LogOut, MapPin, PackageCheck, PackagePlus, RefreshCw, ScanLine, Truck, UserRound, Users } from '@lucide/vue'
+import { Bell, ChartNoAxesCombined, CheckCircle2, ChevronRight, ClipboardCheck, Clock3, FileSpreadsheet, LayoutDashboard, LogOut, MapPin, PackageCheck, PackagePlus, Receipt, RefreshCw, ScanLine, Truck, UserRound, Users } from '@lucide/vue'
 import { supplierApi } from '../api/client'
 import { useAuth } from '../stores/auth'
 import logoUrl from '../../../assets/PT. Antar Barang Speed Logo.png'
@@ -15,8 +15,12 @@ const notificationReadLoading = ref(null)
 const roleName = { kepala_gudang: 'Kepala Gudang', warehouse_staff: 'Warehouse Staff', supplier: 'Pengirim', driver: 'Kurir', customer: 'Penerima' }
 const roleMenus = {
   kepala_gudang: [
-    { label: 'Dashboard', to: '/', icon: LayoutDashboard }, { label: 'Operasional gudang', to: '/operations/queue', icon: ClipboardCheck },
-    { label: 'Distribusi kendaraan', to: '/distribution', icon: Truck }, { label: 'Pengguna & armada', to: '/operations/admin', icon: Users },
+    { label: 'Dashboard', to: '/', icon: LayoutDashboard },
+    { label: 'Kelola Staf & Akun', to: '/operations/admin', icon: Users },
+    { label: 'Billing & Invoice', to: '/admin/billing', icon: Receipt },
+    { label: 'Laporan & Ekspor', to: '/admin/reports', icon: FileSpreadsheet },
+    { label: 'Distribusi kendaraan', to: '/distribution', icon: Truck },
+    { label: 'Operasional gudang', to: '/operations/queue', icon: ClipboardCheck },
   ],
   warehouse_staff: [
     { label: 'Dashboard', to: '/', icon: LayoutDashboard }, { label: 'Scan & antrean', to: '/operations/queue', icon: ScanLine },
@@ -39,9 +43,10 @@ const roleContext = computed(() => ({
   customer: { title: 'Pelacakan paket', description: 'Pantau status kiriman Anda', icon: MapPin, tone: 'text-blue-600', background: 'bg-blue-50' },
 }[state.user?.role] || null))
 const initials = computed(() => state.user?.name?.split(' ').map((word) => word[0]).slice(0, 2).join('') || 'AB')
-const notificationIcon = (status) => ({ menunggu_pickup: Clock3, dalam_pengiriman: Truck, diterima: CheckCircle2 }[status] || PackageCheck)
+const notificationIcon = (status) => ({ menunggu_pickup: Clock3, berhasil_pickup: Truck, dalam_pengiriman: Truck, diterima: CheckCircle2 }[status] || PackageCheck)
 const notificationIconClass = (status) => ({
   menunggu_pickup: 'bg-amber-50 text-amber-600',
+  berhasil_pickup: 'bg-sky-50 text-sky-600',
   dalam_pengiriman: 'bg-blue-50 text-blue-600',
   diterima: 'bg-emerald-50 text-emerald-600',
 }[status] || 'bg-slate-100 text-slate-600')

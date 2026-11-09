@@ -59,7 +59,7 @@ const cards = computed(() => {
     return [
       { label: 'Total pengiriman', value: shipments.length, description: 'Semua pengiriman yang tercatat di akun Anda', icon: PackageCheck },
       { label: 'Menunggu pickup', value: shipments.filter((item) => statusValue(item) === 'menunggu_pickup').length, description: 'Menunggu kurir menjemput', icon: CalendarClock, tone: 'amber' },
-      { label: 'Sedang dikirim', value: shipments.filter((item) => statusValue(item) === 'dalam_pengiriman').length, description: 'Paket sedang menuju penerima', icon: Truck, tone: 'blue' },
+      { label: 'Sedang proses', value: shipments.filter((item) => ['berhasil_pickup', 'diterima_di_gudang', 'dalam_sortir', 'dalam_persiapan', 'dijadwalkan', 'dalam_pengiriman'].includes(statusValue(item))).length, description: 'Diproses & dalam perjalanan', icon: Truck, tone: 'blue' },
       { label: 'Sudah selesai', value: shipments.filter((item) => statusValue(item) === 'diterima').length, description: 'Paket telah diterima tujuan', icon: CheckCircle2, tone: 'emerald' },
     ]
   }

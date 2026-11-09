@@ -12,25 +12,36 @@ Dokumen ini menjelaskan alur operasional menyeluruh sistem ekspedisi PT. Antar B
      ▼
 [Status: MENUNGGU_PICKUP]
      │ Otomatis terbit Resi (AB-...) & Invoice (INV-...)
-     │ Tim gudang/jemput mengambil barang
+     │
+     ▼
+[SCAN 1 — Kurir Pickup]
+     │ Kurir jemput barang dari pengirim/merchant
+     │ Scan barcode resi → [Status: BERHASIL_PICKUP]
+     │ Kurir bawa paket menuju Hub Gudang Pusat
      ▼
 [2. Hub Gudang Pusat]
-     │ Staff terima barang -> [Status: DITERIMA_DI_GUDANG]
-     │ Staff scan & sortir rute -> [Status: DALAM_SORTIR]
-     │ Staff siapkan di bay keberangkatan -> [Status: DALAM_PERSIAPAN]
+     │
+     ▼
+[SCAN 2 — Warehouse Staff (Penerimaan)]
+     │ Staff scan barcode saat paket tiba → [Status: DITERIMA_DI_GUDANG]
+     │ Staff lanjut proses sortir → [Status: DALAM_SORTIR]
+     │ Staff siapkan di bay keberangkatan → [Status: DALAM_PERSIAPAN]
      ▼
 [3. Penjadwalan & Optimasi]
      │ Staff jalankan Priority Scoring & Greedy Scheduling
      │ Sistem kalkulasi Best-Fit truk & sisa kapasitas
-     │ Staff review & buat Manifest -> [Status: DIJADWALKAN]
-     │ Verifikasi barcode & Muat ke truk
+     │ Staff review & buat Manifest → [Status: DIJADWALKAN]
+     ▼
+[SCAN 3 — Warehouse Staff (Muat Truk)]
+     │ Staff scan barcode, paket dimuat ke armada → [Status: DALAM_PENGIRIMAN]
      ▼
 [4. Pengiriman oleh Driver]
-     │ Driver ambil manifest di aplikasi Flutter
-     │ Driver berangkat -> [Status: DALAM_PENGIRIMAN]
-     │ Driver antar ke alamat tujuan
-     ├──► Sukses: Driver update / Customer konfirmasi -> [Status: DITERIMA]
-     └──► Gagal: Driver lapor alasan -> [Status: GAGAL_ANTAR]
+     │ Driver bawa truk berisi paket ke alamat tujuan
+     ▼
+[SCAN 4 — Kurir Serah Terima]
+     │ Kurir scan barcode saat serahkan ke penerima
+     ├──► Sukses: Driver update / Customer konfirmasi → [Status: DITERIMA]
+     └──► Gagal: Driver lapor alasan → [Status: GAGAL_ANTAR]
              │ (Otomatis masuk antrean untuk dijadwalkan ulang)
 ```
 
@@ -45,21 +56,22 @@ Dokumen ini menjelaskan alur operasional menyeluruh sistem ekspedisi PT. Antar B
 4. Sistem membuat data `shipments`, menerbitkan nomor resi internal unik (`AB-YYYYMMDD-XXXXX`), membuat data tagihan `billings` (`INV-YYYYMMDD-XXXXX`), dan mencatat status `menunggu_pickup` pada riwayat tracking.
 
 ### B. Alur Warehouse Staff (Gudang Hub)
-1. Staff memonitor paket masuk melalui endpoint `GET /api/v1/warehouse/incoming-shipments`.
-2. Saat barang tiba di gudang, staff melakukan penerimaan fisik melalui `POST /api/v1/warehouse/shipments/{id}/receive` (`diterima_di_gudang`).
+1. Staff memonitor paket masuk melalui endpoint `GET /api/v1/warehouse/incoming-shipments` (termasuk status `menunggu_pickup`, `berhasil_pickup`, dan `diterima_di_gudang`).
+2. **Scan 2 (Penerimaan):** Saat paket yang sudah di-pickup kurir tiba di gudang, staff scan barcode → status otomatis `berhasil_pickup` → `diterima_di_gudang`.
 3. Staff melakukan pemilahan berdasarkan zona tujuan (`dalam_sortir`).
 4. Paket yang selesai disortir dipindahkan ke status `dalam_persiapan`.
 5. Staff memicu optimasi `POST /api/v1/warehouse/scheduling/optimize`. Sistem menghitung **Priority Score** (bobot layanan, urgensi, waktu tunggu, berat) lalu mengalokasikan paket ke truk tersedia dengan algoritma **Greedy Best-Fit**.
 6. Staff membuat manifest resmi berdasarkan rekomendasi sistem.
-7. Paket diverifikasi satu per satu (`verify`) dan dimuat ke truk (`load`).
+7. **Scan 3 (Muat Truk):** Staff scan barcode paket untuk memuat ke truk → status `dalam_pengiriman`.
 8. Manifest ditandai `siap_berangkat`.
 
 ### C. Alur Driver (Kurir Mobile)
-1. Driver login di aplikasi mobile dan mengambil daftar penugasan aktif (`GET /api/v1/driver/assignments`).
-2. Driver melihat alamat tujuan dan rincian penerima.
-3. Saat mulai perjalanan, status paket diperbarui menjadi `dalam_pengiriman`.
-4. Jika paket berhasil diserahkan, status diubah menjadi `diterima`.
-5. Jika penerima tidak ada atau alamat salah, driver memilih opsi **Gagal Antar** disertai alasan dan catatan. Paket kembali ke status `gagal_antar` dan otomatis masuk ke antrean penjadwalan ulang.
+1. **Scan 1 (Pickup):** Kurir scan barcode resi saat menjemput paket dari pengirim → status `menunggu_pickup` → `berhasil_pickup`.
+2. Kurir bawa paket ke Hub Gudang Pusat.
+3. Setelah paket dimuat ke truk oleh warehouse staff, driver menerima daftar penugasan aktif (`GET /api/v1/driver/assignments`).
+4. Driver melihat alamat tujuan dan rincian penerima.
+5. **Scan 4 (Serah Terima):** Kurir scan barcode saat menyerahkan paket ke penerima → status `dalam_pengiriman` → `diterima`.
+6. Jika penerima tidak ada atau alamat salah, driver memilih opsi **Gagal Antar** disertai alasan dan catatan. Paket kembali ke status `gagal_antar` dan otomatis masuk ke antrean penjadwalan ulang.
 
 ### D. Alur Customer (Penerima)
 1. Customer dapat melacak status paket secara publik atau lewat akunnya menggunakan nomor resi.

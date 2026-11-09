@@ -113,6 +113,7 @@ class SupplierController extends BaseApiController
     {
         $notificationStatuses = [
             ShipmentStatus::MENUNGGU_PICKUP->value,
+            ShipmentStatus::BERHASIL_PICKUP->value,
             ShipmentStatus::DALAM_PENGIRIMAN->value,
             ShipmentStatus::DITERIMA->value,
         ];
@@ -133,7 +134,8 @@ class SupplierController extends BaseApiController
 
         $messages = [
             ShipmentStatus::MENUNGGU_PICKUP->value => ['Permintaan pickup berhasil dibuat', 'Permintaan penjemputan sudah masuk ke antrean operasional.'],
-            ShipmentStatus::DALAM_PENGIRIMAN->value => ['Pickup berhasil', 'Paket sudah diambil kurir dan sedang dikirim.'],
+            ShipmentStatus::BERHASIL_PICKUP->value => ['Paket berhasil di-pickup', 'Paket telah diambil oleh kurir dan sedang menuju gudang pusat.'],
+            ShipmentStatus::DALAM_PENGIRIMAN->value => ['Paket dalam perjalanan', 'Paket telah dimuat di armada dan sedang dalam proses pengiriman.'],
             ShipmentStatus::DITERIMA->value => ['Paket telah diterima customer', 'Paket sudah diserahkan dan diterima oleh customer.'],
         ];
 
@@ -165,6 +167,7 @@ class SupplierController extends BaseApiController
 
         if (!$isSupplierShipment || !in_array($history->new_status->value, [
             ShipmentStatus::MENUNGGU_PICKUP->value,
+            ShipmentStatus::BERHASIL_PICKUP->value,
             ShipmentStatus::DALAM_PENGIRIMAN->value,
             ShipmentStatus::DITERIMA->value,
         ], true)) {

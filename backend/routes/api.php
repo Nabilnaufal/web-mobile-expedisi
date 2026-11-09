@@ -91,9 +91,11 @@ Route::prefix('v1')->group(function () {
             Route::get('/billings/{billing}', [AdminController::class, 'showBilling']);
             Route::patch('/billings/{billing}/confirm-payment', [AdminController::class, 'confirmPayment']);
 
-            // Reports
+            // Reports & Exports
             Route::get('/reports/shipments', [AdminController::class, 'shipmentsReport']);
+            Route::get('/reports/shipments/export-csv', [AdminController::class, 'exportShipmentsCsv']);
             Route::get('/reports/billings', [AdminController::class, 'billingsReport']);
+            Route::get('/reports/billings/export-csv', [AdminController::class, 'exportBillingsCsv']);
             Route::get('/reports/delivery-performance', [AdminController::class, 'deliveryPerformanceReport']);
         });
 
@@ -102,7 +104,10 @@ Route::prefix('v1')->group(function () {
         ->middleware(['auth:sanctum', 'role:warehouse_staff,kepala_gudang'])
         ->group(function () {
             Route::get('/resources', [WarehouseController::class, 'resources']);
+            Route::post('/vehicles', [WarehouseController::class, 'createVehicle']);
             Route::get('/incoming-shipments', [WarehouseController::class, 'incomingShipments']);
+            Route::get('/shipments/lookup/{tracking_number}', [WarehouseController::class, 'lookupShipment']);
+            Route::post('/shipments/scan-action', [WarehouseController::class, 'scanAction']);
             Route::post('/shipments/{shipment}/receive', [WarehouseController::class, 'receiveShipment']);
             Route::post('/shipments/{shipment}/prepare', [WarehouseController::class, 'prepareShipment']);
             Route::get('/sorting-queue', [WarehouseController::class, 'sortingQueue']);

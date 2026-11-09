@@ -8,6 +8,7 @@ use App\Models\Billing;
 use App\Models\Shipment;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class ReportService
@@ -96,5 +97,39 @@ class ReportService
             'success_rate_percent' => $successRate,
             'generated_at' => Carbon::now()->toIso8601String(),
         ];
+    }
+
+    public function getShipmentsExportData(array $filters = []): Collection
+    {
+        $query = Shipment::with(['service', 'originRegion', 'destinationRegion', 'supplier']);
+
+        if (!empty($filters['start_date'])) {
+            $query->whereDate('requested_at', '>=', $filters['start_date']);
+        }
+        if (!empty($filters['end_date'])) {
+            $query->whereDate('requested_at', '<=', $filters['end_date']);
+        }
+        if (!empty($filters['service_id'])) {
+            $query->where('service_id', $filters['service_id']);
+        }
+
+        return $query->orderBy('requested_at', 'desc')->get();
+    }
+
+    public function getBillingsExportData(array $filters = []): Collection
+    {
+        $query = Billing::with(['shipment', 'supplier', 'confirmedByUser']);
+
+        if (!empty($filters['start_date'])) {
+            $query->whereDate('created_at', '>=', $filters['start_date']);
+        }
+        if (!empty($filters['end_date'])) {
+            $query->whereDate('created_at', '<=', $filters['end_date']);
+        }
+        if (!empty($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+
+        return $query->orderBy('created_at', 'desc')->get();
     }
 }

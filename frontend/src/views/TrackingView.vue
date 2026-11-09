@@ -18,6 +18,7 @@ const confirmSuccess = ref('')
 
 const progressSteps = [
   { label: 'Pesanan dibuat', statuses: ['menunggu_pickup'], icon: Package },
+  { label: 'Berhasil di-pickup', statuses: ['berhasil_pickup'], icon: Truck },
   { label: 'Diproses di gudang', statuses: ['diterima_di_gudang', 'dalam_sortir', 'dalam_persiapan', 'dijadwalkan'], icon: Warehouse },
   { label: 'Dalam pengiriman', statuses: ['dalam_pengiriman'], icon: Truck },
   { label: 'Sampai di tujuan', statuses: ['diterima'], icon: CheckCircle2 },

@@ -46,9 +46,30 @@ class RoutePlanningService
             return true;
         }
 
+        $destCode = $this->destinationCode($region);
+        $corridor = $this->corridor($region);
+        $province = $region ? $this->normalize($region->province_name) : '';
+
+        // Pemetaan alias provinsi pulau sumatera
+        $provinceAlias = match (true) {
+            in_array($province, ['ACEH', 'NANGGROE ACEH DARUSSALAM'], true) => 'ACEH',
+            in_array($province, ['SUMATERA UTARA', 'SUMUT'], true) => 'SUMUT',
+            in_array($province, ['SUMATERA BARAT', 'SUMBAR'], true) => 'SUMBAR',
+            in_array($province, ['RIAU'], true) => 'RIAU',
+            in_array($province, ['KEPULAUAN RIAU', 'KEP RIAU'], true) => 'KEP_RIAU',
+            in_array($province, ['JAMBI'], true) => 'JAMBI',
+            in_array($province, ['SUMATERA SELATAN', 'SUMSEL'], true) => 'SUMSEL',
+            in_array($province, ['BENGKULU'], true) => 'BENGKULU',
+            in_array($province, ['LAMPUNG'], true) => 'LAMPUNG',
+            in_array($province, ['BANGKA BELITUNG', 'BABEL'], true) => 'BABEL',
+            default => $province,
+        };
+
         return in_array($vehicle->service_zone, [
-            $this->destinationCode($region),
-            $this->corridor($region),
+            $destCode,
+            $corridor,
+            $province,
+            $provinceAlias,
         ], true);
     }
 

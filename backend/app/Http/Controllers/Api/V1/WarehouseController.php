@@ -31,10 +31,15 @@ class WarehouseController extends BaseApiController
     {
         return $this->successResponse([
             'vehicles' => Vehicle::query()
+                ->with('currentDriver')
                 ->where('status', VehicleStatus::TERSEDIA->value)
                 ->whereDoesntHave('manifests', fn ($query) => $query->whereIn('status', ['draft', 'siap_berangkat', 'dalam_perjalanan']))
                 ->orderBy('code')
-                ->get(['id', 'code', 'plate_number', 'vehicle_type', 'max_weight', 'max_volume', 'service_zone', 'status']),
+                ->get(['id', 'code', 'plate_number', 'vehicle_type', 'max_weight', 'max_volume', 'service_zone', 'status', 'current_driver_id']),
+            'all_vehicles' => Vehicle::query()
+                ->with('currentDriver')
+                ->orderBy('code')
+                ->get(),
             'drivers' => User::query()
                 ->where('role', UserRole::DRIVER->value)
                 ->where('is_active', true)
@@ -43,11 +48,47 @@ class WarehouseController extends BaseApiController
         ], 'Daftar armada dan driver aktif berhasil dimuat');
     }
 
+    public function createVehicle(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'code' => 'required|string|unique:vehicles,code|max:50',
+            'plate_number' => 'required|string|unique:vehicles,plate_number|max:50',
+            'vehicle_type' => 'required|string|max:50',
+            'max_weight' => 'required|numeric|min:1',
+            'max_volume' => 'nullable|numeric|min:0.1',
+            'service_zone' => 'nullable|string|max:50',
+            'current_driver_id' => 'required|exists:users,id',
+        ]);
+
+        // Pastikan driver yang dipilih adalah role driver
+        $driver = User::where('id', $validated['current_driver_id'])
+            ->where('role', UserRole::DRIVER->value)
+            ->first();
+
+        if (!$driver) {
+            return $this->errorResponse('User yang dipilih bukan akun driver.', [], 'INVALID_DRIVER', 422);
+        }
+
+        $vehicle = Vehicle::create([
+            'code' => strtoupper($validated['code']),
+            'plate_number' => strtoupper($validated['plate_number']),
+            'vehicle_type' => $validated['vehicle_type'],
+            'max_weight' => $validated['max_weight'],
+            'max_volume' => $validated['max_volume'] ?? 5.0,
+            'service_zone' => !empty($validated['service_zone']) ? $validated['service_zone'] : null,
+            'current_driver_id' => $driver->id,
+            'status' => VehicleStatus::TERSEDIA->value,
+        ]);
+
+        return $this->successResponse($vehicle->load('currentDriver'), 'Armada berhasil ditambahkan dan ditautkan ke driver.', 201);
+    }
+
     public function incomingShipments(Request $request): JsonResponse
     {
         $shipments = Shipment::with(['service', 'originRegion', 'destinationRegion', 'supplier'])
             ->whereIn('current_status', [
                 ShipmentStatus::MENUNGGU_PICKUP->value,
+                ShipmentStatus::BERHASIL_PICKUP->value,
                 ShipmentStatus::DITERIMA_DI_GUDANG->value,
             ])
             ->orderBy('requested_at', 'asc')
@@ -57,6 +98,182 @@ class WarehouseController extends BaseApiController
             'total' => $shipments->total(),
             'current_page' => $shipments->currentPage(),
         ]);
+    }
+
+    public function lookupShipment(Request $request, string $trackingNumber): JsonResponse
+    {
+        $cleanResi = strtoupper(trim($trackingNumber));
+        $shipment = Shipment::with([
+            'service',
+            'originRegion',
+            'destinationRegion',
+            'supplier',
+            'manifestItems.manifest.vehicle',
+            'manifestItems.manifest.driver',
+        ])
+        ->where('tracking_number', $cleanResi)
+        ->first();
+
+        if (!$shipment) {
+            return $this->errorResponse("Nomor resi '{$cleanResi}' tidak ditemukan di sistem.", [], 'NOT_FOUND', 404);
+        }
+
+        $activeManifestItem = $shipment->manifestItems
+            ->first(function ($item) {
+                $status = $item->manifest?->status?->value ?? $item->manifest?->status;
+                return in_array($status, ['draft', 'siap_berangkat', 'dalam_perjalanan']);
+            });
+
+        return $this->successResponse([
+            'shipment' => $shipment,
+            'manifest_item' => $activeManifestItem,
+            'manifest' => $activeManifestItem?->manifest,
+            'is_loaded' => !empty($activeManifestItem?->loaded_at),
+        ], 'Data paket berhasil ditemukan');
+    }
+
+    public function scanAction(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'tracking_number' => 'required|string',
+            'action' => 'nullable|string|in:auto,receive,sort,prepare,load_truck',
+            'note' => 'nullable|string',
+        ]);
+
+        $cleanResi = strtoupper(trim($validated['tracking_number']));
+        $shipment = Shipment::with([
+            'service',
+            'originRegion',
+            'destinationRegion',
+            'manifestItems.manifest.vehicle',
+            'manifestItems.manifest.driver',
+        ])
+        ->where('tracking_number', $cleanResi)
+        ->first();
+
+        if (!$shipment) {
+            return $this->errorResponse("Nomor resi '{$cleanResi}' tidak ditemukan.", [], 'NOT_FOUND', 404);
+        }
+
+        $user = $request->user();
+        $action = $validated['action'] ?? 'auto';
+        $note = $validated['note'] ?? null;
+
+        // Auto mode: warehouse staff scanning follows the business flow:
+        // 1st scan (from menunggu_pickup / berhasil_pickup) -> diterima_di_gudang
+        // 2nd scan (from diterima_di_gudang / dalam_sortir / dalam_persiapan / dijadwalkan) -> dalam_pengiriman (dimuat & diberangkatkan)
+        if ($action === 'auto') {
+            $curr = $shipment->current_status;
+            if ($curr === ShipmentStatus::MENUNGGU_PICKUP || $curr === ShipmentStatus::BERHASIL_PICKUP) {
+                $action = 'receive';
+            } elseif (in_array($curr, [
+                ShipmentStatus::DITERIMA_DI_GUDANG,
+                ShipmentStatus::DALAM_SORTIR,
+                ShipmentStatus::DALAM_PERSIAPAN,
+                ShipmentStatus::DIJADWALKAN,
+            ])) {
+                $action = 'load_truck';
+            } elseif ($curr === ShipmentStatus::DALAM_PENGIRIMAN) {
+                return $this->successResponse($shipment, "Paket {$cleanResi} saat ini sudah berada di dalam truk pengiriman (dalam_pengiriman).");
+            } elseif ($curr === ShipmentStatus::DITERIMA) {
+                return $this->successResponse($shipment, "Paket {$cleanResi} sudah selesai diantar dan telah diterima pelanggan.");
+            } else {
+                return $this->errorResponse("Status paket '{$curr->value}' tidak dapat diproses lebih lanjut.", [], 'INVALID_STATUS', 422);
+            }
+        }
+
+        if ($action === 'receive') {
+            if ($shipment->current_status === ShipmentStatus::MENUNGGU_PICKUP || $shipment->current_status === ShipmentStatus::BERHASIL_PICKUP) {
+                $updated = $this->statusService->transition(
+                    $shipment,
+                    ShipmentStatus::DITERIMA_DI_GUDANG,
+                    $user,
+                    ['note' => $note ?? 'Paket fisik telah tiba & diterima di gudang via scan barcode', 'source' => 'web_scan']
+                );
+                return $this->successResponse($updated, "Paket {$cleanResi} berhasil di-scan: Paket tiba & diterima di Gudang.");
+            } elseif ($shipment->current_status === ShipmentStatus::DITERIMA_DI_GUDANG) {
+                return $this->successResponse($shipment, "Paket {$cleanResi} sudah berada di gudang sebelumnya.");
+            } else {
+                return $this->successResponse($shipment, "Paket {$cleanResi} saat ini berstatus '{$shipment->current_status->value}'.");
+            }
+        }
+
+        if ($action === 'sort') {
+            if ($shipment->current_status === ShipmentStatus::MENUNGGU_PICKUP || $shipment->current_status === ShipmentStatus::BERHASIL_PICKUP) {
+                $this->statusService->transition(
+                    $shipment,
+                    ShipmentStatus::DITERIMA_DI_GUDANG,
+                    $user,
+                    ['note' => 'Auto-receive sebelum sortir via scan', 'source' => 'web_scan']
+                );
+            }
+            if ($shipment->fresh()->current_status === ShipmentStatus::DITERIMA_DI_GUDANG) {
+                $updated = $this->statusService->transition(
+                    $shipment->fresh(),
+                    ShipmentStatus::DALAM_SORTIR,
+                    $user,
+                    ['note' => $note ?? 'Paket masuk ke proses sortir via scan', 'source' => 'web_scan']
+                );
+                return $this->successResponse($updated, "Paket {$cleanResi} berhasil dipindahkan ke proses sortir.");
+            }
+            return $this->successResponse($shipment, "Paket {$cleanResi} saat ini berstatus '{$shipment->fresh()->current_status->value}'.");
+        }
+
+        if ($action === 'prepare') {
+            $curr = $shipment->current_status;
+            if ($curr === ShipmentStatus::MENUNGGU_PICKUP || $curr === ShipmentStatus::BERHASIL_PICKUP) {
+                $this->statusService->transition($shipment, ShipmentStatus::DITERIMA_DI_GUDANG, $user, ['note' => 'Auto-receive via scan', 'source' => 'web_scan']);
+                $curr = ShipmentStatus::DITERIMA_DI_GUDANG;
+            }
+            if ($curr === ShipmentStatus::DITERIMA_DI_GUDANG) {
+                $this->statusService->transition($shipment->fresh(), ShipmentStatus::DALAM_SORTIR, $user, ['note' => 'Auto-sort via scan', 'source' => 'web_scan']);
+                $curr = ShipmentStatus::DALAM_SORTIR;
+            }
+            if ($curr === ShipmentStatus::DALAM_SORTIR) {
+                $updated = $this->statusService->transition(
+                    $shipment->fresh(),
+                    ShipmentStatus::DALAM_PERSIAPAN,
+                    $user,
+                    ['note' => $note ?? 'Paket siap dijadwalkan via scan', 'source' => 'web_scan']
+                );
+                $this->priorityScoringService->calculate($updated);
+                $this->schedulingService->optimize(null, true, $user);
+                return $this->successResponse($updated, "Paket {$cleanResi} berhasil disiapkan untuk alokasi kendaraan.");
+            }
+            return $this->successResponse($shipment, "Paket {$cleanResi} saat ini berstatus '{$shipment->fresh()->current_status->value}'.");
+        }
+
+        if ($action === 'load_truck') {
+            $curr = $shipment->current_status;
+            if ($curr === ShipmentStatus::MENUNGGU_PICKUP || $curr === ShipmentStatus::BERHASIL_PICKUP) {
+                $this->statusService->transition($shipment, ShipmentStatus::DITERIMA_DI_GUDANG, $user, ['note' => 'Auto-receive sebelum muat truk', 'source' => 'web_scan']);
+                $curr = ShipmentStatus::DITERIMA_DI_GUDANG;
+            }
+
+            // Move to dalam_pengiriman directly per user specification for second scan in warehouse
+            $updated = $this->statusService->transition(
+                $shipment->fresh(),
+                ShipmentStatus::DALAM_PENGIRIMAN,
+                $user,
+                ['note' => $note ?? 'Paket ditempatkan di truk armada via scan gudang', 'source' => 'web_scan']
+            );
+
+            // Also attach/load to manifest if item exists or draft manifest exists
+            $refreshedShipment = $updated->load(['manifestItems.manifest.vehicle', 'manifestItems.manifest.driver', 'destinationRegion']);
+            $activeItem = $refreshedShipment->manifestItems
+                ->first(function ($item) {
+                    $st = $item->manifest?->status?->value ?? $item->manifest?->status;
+                    return in_array($st, ['draft', 'siap_berangkat', 'dalam_perjalanan']);
+                });
+
+            if ($activeItem) {
+                $this->manifestService->loadItem($activeItem->manifest, $activeItem);
+            }
+
+            return $this->successResponse($updated, "Paket {$cleanResi} berhasil di-scan: Ditempatkan di truk & berstatus Dalam Pengiriman.");
+        }
+
+        return $this->errorResponse("Tindakan '{$action}' tidak dikenal.", [], 'INVALID_ACTION', 422);
     }
 
     public function receiveShipment(Request $request, Shipment $shipment): JsonResponse

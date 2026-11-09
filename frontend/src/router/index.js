@@ -9,6 +9,8 @@ import ShipmentLabelView from '../views/ShipmentLabelView.vue'
 import TrackingView from '../views/TrackingView.vue'
 import DriverScanView from '../views/DriverScanView.vue'
 import ProfileView from '../views/ProfileView.vue'
+import ReportsView from '../views/ReportsView.vue'
+import BillingView from '../views/BillingView.vue'
 
 const routes = [
   { path: '/login', component: LoginView, meta: { public: true } },
@@ -16,6 +18,8 @@ const routes = [
   { path: '/', component: DashboardView, meta: { roles: ['kepala_gudang', 'warehouse_staff', 'supplier', 'driver'] } },
   { path: '/operations/:section', component: OperationsView, meta: { roles: ['warehouse_staff', 'kepala_gudang'] } },
   { path: '/distribution', component: DistributionView, meta: { roles: ['warehouse_staff', 'kepala_gudang'] } },
+  { path: '/admin/billing', component: BillingView, meta: { roles: ['kepala_gudang'] } },
+  { path: '/admin/reports', component: ReportsView, meta: { roles: ['kepala_gudang'] } },
   { path: '/shipments/new', component: ShipmentFormView, meta: { roles: ['supplier'] } },
   { path: '/shipments/:id/label', component: ShipmentLabelView, meta: { roles: ['supplier'] } },
   { path: '/profile', component: ProfileView, meta: { roles: ['supplier', 'customer'] } },
