@@ -37,8 +37,8 @@ Menyimpan hierarki wilayah pengiriman dan penetapan zona rute.
 ### `services`
 Daftar produk layanan ekspedisi PT. Antar Barang.
 - `id` (BIGINT, PK)
-- `code` (VARCHAR(50), Unique: `EKO`, `REG`, `TRK`)
-- `name` (VARCHAR(255): Layanan Ekonomi, Layanan Reguler, Layanan Trucking)
+- `code` (VARCHAR(50), Unique: `EKO`, `REG`)
+- `name` (VARCHAR(255): Layanan Ekonomi, Layanan Reguler)
 - `service_type` (VARCHAR(50))
 - `estimated_days` (VARCHAR(50))
 - `active` (BOOLEAN)

@@ -34,9 +34,9 @@ const addVehicleError = ref('')
 const formVehicle = ref({
   code: '',
   plate_number: '',
-  vehicle_type: 'CDE Box',
-  max_weight: 2000,
-  max_volume: 8.0,
+  vehicle_type: 'Mobil Pickup',
+  max_weight: 1000,
+  max_volume: 5.0,
   current_driver_id: '',
 })
 
@@ -86,14 +86,30 @@ function openAddVehicleModal() {
   addVehicleError.value = ''
   const nextNum = (resources.value.all_vehicles?.length || resources.value.vehicles?.length || 0) + 1
   formVehicle.value = {
-    code: `TRK-${String(nextNum).padStart(2, '0')}`,
+    code: `PKP-${String(nextNum).padStart(2, '0')}`,
     plate_number: '',
-    vehicle_type: 'CDE Box',
-    max_weight: 2000,
-    max_volume: 8.0,
+    vehicle_type: 'Mobil Pickup',
+    max_weight: 1000,
+    max_volume: 5.0,
     current_driver_id: resources.value.drivers?.[0]?.id || '',
   }
   isAddVehicleOpen.value = true
+}
+
+function onVehicleTypeChange() {
+  if (formVehicle.value.vehicle_type === 'Blind Van') {
+    formVehicle.value.max_weight = 800
+    formVehicle.value.max_volume = 4.0
+  } else if (formVehicle.value.vehicle_type.includes('Pickup')) {
+    formVehicle.value.max_weight = 1000
+    formVehicle.value.max_volume = 5.0
+  } else if (formVehicle.value.vehicle_type === 'CDE Box') {
+    formVehicle.value.max_weight = 2000
+    formVehicle.value.max_volume = 9.0
+  } else if (formVehicle.value.vehicle_type === 'CDD Box') {
+    formVehicle.value.max_weight = 4000
+    formVehicle.value.max_volume = 14.0
+  }
 }
 
 async function submitVehicle() {
@@ -411,7 +427,7 @@ onMounted(load)
                 v-model="formVehicle.code"
                 required
                 class="input text-xs uppercase font-mono"
-                placeholder="Contoh: TRK-11"
+                placeholder="Contoh: PKP-11"
               />
             </div>
             <div>
@@ -428,13 +444,13 @@ onMounted(load)
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Tipe Kendaraan</label>
-              <select v-model="formVehicle.vehicle_type" class="input text-xs">
+              <select v-model="formVehicle.vehicle_type" class="input text-xs" @change="onVehicleTypeChange">
+                <option value="Mobil Pickup">Mobil Pickup (1.000 kg)</option>
+                <option value="Mobil Pickup Box">Mobil Pickup Box (1.000 kg)</option>
+                <option value="Mobil Pickup Bak">Mobil Pickup Bak (1.000 kg)</option>
                 <option value="Blind Van">Blind Van (800 kg)</option>
                 <option value="CDE Box">CDE Box (2.000 kg)</option>
-                <option value="CDE Bak">CDE Bak (2.200 kg)</option>
                 <option value="CDD Box">CDD Box (4.000 kg)</option>
-                <option value="CDD Long">CDD Long (5.000 kg)</option>
-                <option value="Fuso Engkel">Fuso Engkel (8.000 kg)</option>
               </select>
             </div>
             <div>

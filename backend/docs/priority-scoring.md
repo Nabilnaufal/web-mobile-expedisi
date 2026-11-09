@@ -8,7 +8,7 @@ Sistem PT. Antar Barang menggunakan algoritma **Priority Scoring** untuk menentu
 
 | Komponen | Bobot Maksimal | Deskripsi & Kriteria Penilaian |
 |---|:---:|---|
-| **Layanan (Service)** | **40 Poin** | Prioritas berdasarkan komitmen SLA layanan:<br>• **Trucking (TRK)**: 40 poin<br>• **Reguler (REG)**: 30 poin<br>• **Ekonomi (EKO)**: 20 poin |
+| **Layanan (Service)** | **40 Poin** | Prioritas berdasarkan komitmen SLA layanan:<br>• **Reguler (REG)**: 40 poin<br>• **Ekonomi (EKO)**: 20 poin |
 | **Urgensi (Urgency)** | **30 Poin** | Tingkat kedaruratan penanganan paket:<br>• **Pengantaran Ulang (Pernah Gagal Antar)**: 30 poin (Prioritas darurat)<br>• **Barang Bernilai Tinggi (Declared Value ≥ Rp 1.000.000)**: 25 poin<br>• **Barang Bernilai Standar**: 15 poin<br>• **Barang Tanpa Deklarasi Nilai**: 10 poin |
 | **Lama Menunggu (Waiting Time)** | **15 Poin** | Waktu sejak barang masuk gudang:<br>• Menunggu ≥ 48 Jam: 15 poin<br>• Menunggu 24 - 47 Jam: 12 poin<br>• Menunggu 12 - 23 Jam: 8 poin<br>• Menunggu 6 - 11 Jam: 5 poin<br>• Menunggu < 6 Jam: 3 poin |
 | **Karakteristik Muatan (Weight/Volume)** | **15 Poin** | Rasio beban fisik dan densitas ruang muat:<br>• Berat Efektif ≥ 100 kg: 15 poin<br>• Berat Efektif 30 - 99 kg: 12 poin<br>• Berat Efektif 10 - 29 kg: 8 poin<br>• Berat Efektif < 10 kg: 5 poin |

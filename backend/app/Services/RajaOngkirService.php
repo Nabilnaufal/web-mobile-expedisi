@@ -133,7 +133,21 @@ class RajaOngkirService
 
     public function resolveDistrictId(Region $region): ?int
     {
+        // Khusus Hub MMTC (Medan Estate / Percut Sei Tuan)
+        if ($region->zone_code === 'MMTC' || str_contains(strtoupper((string) $region->district_name), 'PERCUT')) {
+            return 3556; // District ID Percut Sei Tuan, Deli Serdang
+        }
+
+        // Jika wilayah dibuat dari seleksi RajaOngkir di frontend (berformat RAJA_xxx)
+        if (str_starts_with((string) $region->zone_code, 'RAJA_') && is_numeric($region->external_provider_id) && (int) $region->external_provider_id > 0) {
+            return (int) $region->external_provider_id;
+        }
+
         return Cache::remember("rajaongkir:district:{$region->id}", now()->addDays(30), function () use ($region) {
+            if (!empty($region->external_provider_id) && is_numeric($region->external_provider_id) && (int) $region->external_provider_id > 0 && str_starts_with((string) $region->zone_code, 'RAJA_')) {
+                return (int) $region->external_provider_id;
+            }
+
             $province = collect($this->searchProvinces() ?: [])->first(function (array $item) use ($region) {
                 return $this->samePlace($item['name'] ?? '', $region->province_name);
             });

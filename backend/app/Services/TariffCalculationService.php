@@ -17,14 +17,9 @@ class TariffCalculationService
 
     public function calculateQuote(array $data, ?int $userId = null): RateQuote
     {
-        $service = Service::findOrFail($data['service_id']);
-        $isTrucking = strtoupper($service->code) === 'TRK' || str_contains(strtolower($service->name), 'trucking');
-
-        if ($isTrucking) {
-            $result = $this->internalProvider->calculate($data);
-        } else {
-            $result = $this->rajaOngkirProvider->calculate($data);
-        }
+        // Semua layanan (Reguler & Ekonomi) dihitung melalui RajaOngkir provider
+        // dengan automatic fallback ke tarif internal bila provider offline/tidak tersedia.
+        $result = $this->rajaOngkirProvider->calculate($data);
 
         return RateQuote::create([
             'user_id' => $userId,

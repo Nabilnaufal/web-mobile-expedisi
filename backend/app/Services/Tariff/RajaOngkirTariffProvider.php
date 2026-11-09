@@ -22,11 +22,6 @@ class RajaOngkirTariffProvider implements TariffProviderInterface
 
         $internalResult = $this->internalTariffProvider->calculate($params);
 
-        // If service is Trucking, RajaOngkir is not used as per PRD
-        if ($service && strtoupper($service->code) === 'TRK') {
-            return $internalResult;
-        }
-
         $originDistrictId = $originRegion ? $this->rajaOngkirService->resolveDistrictId($originRegion) : null;
         $destDistrictId = $destRegion ? $this->rajaOngkirService->resolveDistrictId($destRegion) : null;
         $weightInGrams = (int) max(1000, round((float) $params['weight'] * 1000));
@@ -45,7 +40,7 @@ class RajaOngkirTariffProvider implements TariffProviderInterface
             $this->rajaOngkirService->courier(),
         );
 
-        if (!$rajaResult || empty($rajaResult[0]['costs'])) {
+        if (!$rajaResult || empty($rajaResult)) {
             return array_merge($internalResult, [
                 'fallback_used' => true,
                 'provider_source' => 'internal_fallback',
@@ -53,25 +48,41 @@ class RajaOngkirTariffProvider implements TariffProviderInterface
         }
 
         $costOptions = $rajaResult;
+        $isEconomy = strtoupper((string) $service?->code) === 'EKO';
         $desiredService = match (strtoupper((string) $service?->code)) {
             'EKO' => 'OKE',
             'REG' => 'REG',
             default => null,
         };
-        $selectedCost = collect($costOptions)
-            ->first(fn (array $option) => $desiredService && strtoupper((string) ($option['service'] ?? '')) === $desiredService)
-            ?? $costOptions[0];
-        $referenceAmount = isset($selectedCost['cost']) ? (float) $selectedCost['cost'] : null;
 
-        // PT. Antar Barang sets competitive final amount (either reference or internal)
-        $finalAmount = $internalResult['internal_amount'];
+        $selectedCost = collect($costOptions)
+            ->first(fn (array $option) => $desiredService && strtoupper((string) ($option['service'] ?? '')) === $desiredService);
+
+        if (!$selectedCost) {
+            // Jika rute tersebut tidak menyediakan tier OKE dari kurir, pilih opsi tarif terendah
+            $selectedCost = collect($costOptions)->sortBy('cost')->first() ?? ($costOptions[0] ?? []);
+            $rawCost = isset($selectedCost['cost']) ? (float) $selectedCost['cost'] : null;
+            if ($isEconomy && $rawCost && $rawCost > 0) {
+                // Skema tarif ekonomis terjangkau (85% dari reguler)
+                $referenceAmount = max(8000.0, round($rawCost * 0.85, -2));
+            } else {
+                $referenceAmount = $rawCost;
+            }
+        } else {
+            $referenceAmount = isset($selectedCost['cost']) ? (float) $selectedCost['cost'] : null;
+        }
+
+        // Gunakan ongkir dari API RajaOngkir jika berhasil didapatkan, fallback ke internal jika null/0
+        $finalAmount = ($referenceAmount && $referenceAmount > 0)
+            ? $referenceAmount
+            : $internalResult['internal_amount'];
 
         return [
             'reference_amount' => $referenceAmount,
             'internal_amount' => $internalResult['internal_amount'],
             'final_amount' => $finalAmount,
-            'provider_source' => 'rajaongkir_reference',
-            'fallback_used' => false,
+            'provider_source' => ($referenceAmount && $referenceAmount > 0) ? 'rajaongkir' : 'internal_fallback',
+            'fallback_used' => !($referenceAmount && $referenceAmount > 0),
             'raw_response' => [
                 'rajaongkir' => [
                     'courier' => $selectedCost['code'] ?? $this->rajaOngkirService->courier(),

@@ -51,7 +51,7 @@ Dokumen ini menjelaskan alur operasional menyeluruh sistem ekspedisi PT. Antar B
 
 ### A. Alur Supplier (Pengirim)
 1. Supplier login untuk mendapatkan Sanctum Token.
-2. Meminta kalkulasi estimasi tarif dengan menyertakan wilayah asal, tujuan, berat, dimensi (PxLxT), dan pilihan layanan (Ekonomi, Reguler, Trucking).
+2. Meminta kalkulasi estimasi tarif dengan menyertakan wilayah asal, tujuan, berat, dimensi (PxLxT), dan pilihan layanan (Ekonomi, Reguler).
 3. Mengonfirmasi pesanan pengiriman.
 4. Sistem membuat data `shipments`, menerbitkan nomor resi internal unik (`AB-YYYYMMDD-XXXXX`), membuat data tagihan `billings` (`INV-YYYYMMDD-XXXXX`), dan mencatat status `menunggu_pickup` pada riwayat tracking.
 

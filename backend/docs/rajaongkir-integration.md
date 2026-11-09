@@ -37,12 +37,10 @@ App\Services\TariffCalculationService
 ```
 
 ### Aturan Penetapan Tarif:
-1. **Layanan Trucking (TRK)**: Wajib dan mutlak menggunakan `InternalTariffProvider`. RajaOngkir tidak memiliki acuan armada Fuso/CDD logistik kargo komersial.
-2. **Layanan Reguler (REG) & Ekonomi (EKO)**: 
-   - Sistem memanggil `RajaOngkirTariffProvider` untuk mengambil nilai referensi pasar (`reference_amount`).
-   - Tarif akhir pengiriman (`final_amount`) ditentukan oleh tabel tarif internal PT. Antar Barang.
+1. **Layanan Reguler (REG) & Ekonomi (EKO)**: 
+   - Sistem memanggil `RajaOngkirTariffProvider` untuk mengambil nilai tarif pasar langsung dari RajaOngkir Komerce API (`final_amount = reference_amount`).
    - Jika RajaOngkir gagal merespons (timeout, kuota habis, atau kendala jaringan):
-     - Sistem otomatis beralih menggunakan tarif internal (`InternalTariffProvider`).
+     - Sistem otomatis beralih menggunakan tarif cadangan internal (`InternalTariffProvider`).
      - Kolom `fallback_used` diset menjadi `true`.
      - Proses order **tidak boleh gagal atau dibatalkan**.
      - API key eksternal **tidak boleh dibocorkan** ke response API client.

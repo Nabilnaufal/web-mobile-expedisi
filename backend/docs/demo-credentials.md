@@ -4,7 +4,7 @@ Sistem telah dilengkapi dengan seeder akun demo untuk kelima role resmi. Semua a
 
 | No | Role | Nama | Email | Password | Kegunaan Utama |
 |---|---|---|---|---|---|
-| 1 | **Kepala Gudang** | Pak Hendra Kepala Gudang | `kepalagudang@antarbarang.com` | `password` | Mengelola data master (user, tarif, armada truk, wilayah), konfirmasi pembayaran tagihan, dan melihat laporan performa. |
+| 1 | **Kepala Gudang** | Pak Hendra Kepala Gudang | `kepalagudang@antarbarang.com` | `password` | Mengelola akun staf operasional (driver & warehouse staff), monitoring tagihan COD pickup, serta memantau dan mengekspor laporan keuangan & operasional ke CSV/Excel. |
 | 2 | **Warehouse Staff** | Agus Warehouse Staff Hub | `staff1@antarbarang.com` | `password` | Menerima paket di Hub, melakukan sortir, menjalankan algoritma Greedy, membuat & memverifikasi manifest. |
 | 3 | **Warehouse Staff** | Rian Warehouse Staff Sortir | `staff2@antarbarang.com` | `password` | Membantu proses scan barcode, verifikasi fisik barang, dan pemuatan ke truk. |
 | 4 | **Driver / Kurir** | Budi Santoso | `driver1@antarbarang.com` | `password` | Login via Mobile Flutter API, melihat penugasan manifest aktif, update status ke Dalam Pengiriman & Diterima. |

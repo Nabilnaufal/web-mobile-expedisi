@@ -27,8 +27,7 @@ class PriorityScoringService
 
         // 1. Service Score (Max 40)
         $serviceScore = match ($serviceCode) {
-            'TRK' => 40,
-            'REG' => 30,
+            'REG' => 40,
             'EKO' => 20,
             default => 25,
         };
