@@ -25,21 +25,25 @@ class AdminController extends BaseApiController
         protected AuditLogService $auditLogService
     ) {}
 
-    // ==================== USERS ====================
+    // ==================== USERS (STAFF & DRIVER ONLY) ====================
 
     public function getUsers(Request $request): JsonResponse
     {
-        $query = User::query();
+        // Kepala Gudang hanya mengelola staf operasional (Driver dan Warehouse Staff)
+        $query = User::whereIn('role', [UserRole::DRIVER->value, UserRole::WAREHOUSE_STAFF->value]);
+
         if ($role = $request->query('role')) {
-            $query->where('role', $role);
+            if (in_array($role, [UserRole::DRIVER->value, UserRole::WAREHOUSE_STAFF->value])) {
+                $query->where('role', $role);
+            }
         }
         if ($request->has('is_active')) {
             $query->where('is_active', filter_var($request->query('is_active'), FILTER_VALIDATE_BOOLEAN));
         }
 
-        $users = $query->paginate($request->query('per_page', 20));
+        $users = $query->paginate($request->query('per_page', 50));
 
-        return $this->successResponse($users->items(), 'Daftar user berhasil dimuat', 200, [
+        return $this->successResponse($users->items(), 'Daftar staf berhasil dimuat', 200, [
             'total' => $users->total(),
             'current_page' => $users->currentPage(),
         ]);
@@ -51,7 +55,7 @@ class AdminController extends BaseApiController
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
             'password' => 'required|string|min:6',
-            'role' => ['required', Rule::enum(UserRole::class)],
+            'role' => ['required', Rule::in([UserRole::DRIVER->value, UserRole::WAREHOUSE_STAFF->value])],
             'phone' => 'nullable|string|max:30',
         ]);
 
@@ -66,21 +70,31 @@ class AdminController extends BaseApiController
 
         $this->auditLogService->log('user.created', $user, null, $user->toArray(), $request->user(), $request);
 
-        return $this->successResponse($user, 'User berhasil dibuat', 201);
+        return $this->successResponse($user, 'Staf berhasil dibuat', 201);
     }
 
     public function showUser(User $user): JsonResponse
     {
-        return $this->successResponse($user->load(['supplierProfile', 'customerProfile', 'driverProfile']), 'Detail user berhasil dimuat');
+        $userRole = $user->role instanceof UserRole ? $user->role->value : $user->role;
+        if (!in_array($userRole, [UserRole::DRIVER->value, UserRole::WAREHOUSE_STAFF->value])) {
+            return $this->errorResponse('Akses ditolak. Kepala Gudang hanya dapat melihat data staf gudang dan kurir.', [], 'FORBIDDEN', 403);
+        }
+
+        return $this->successResponse($user->load(['driverProfile']), 'Detail staf berhasil dimuat');
     }
 
     public function updateUser(Request $request, User $user): JsonResponse
     {
+        $userRole = $user->role instanceof UserRole ? $user->role->value : $user->role;
+        if (!in_array($userRole, [UserRole::DRIVER->value, UserRole::WAREHOUSE_STAFF->value])) {
+            return $this->errorResponse('Akses ditolak. Kepala Gudang hanya dapat mengubah akun staf gudang dan kurir.', [], 'FORBIDDEN', 403);
+        }
+
         $validated = $request->validate([
             'name' => 'sometimes|required|string|max:255',
             'email' => ['sometimes', 'required', 'email', Rule::unique('users')->ignore($user->id)],
             'phone' => 'nullable|string|max:30',
-            'role' => ['sometimes', Rule::enum(UserRole::class)],
+            'role' => ['sometimes', Rule::in([UserRole::DRIVER->value, UserRole::WAREHOUSE_STAFF->value])],
             'password' => 'nullable|string|min:6',
         ]);
 
@@ -95,23 +109,33 @@ class AdminController extends BaseApiController
 
         $this->auditLogService->log('user.updated', $user, $old, $user->toArray(), $request->user(), $request);
 
-        return $this->successResponse($user, 'User berhasil diperbarui');
+        return $this->successResponse($user, 'Data staf berhasil diperbarui');
     }
 
     public function activateUser(Request $request, User $user): JsonResponse
     {
+        $userRole = $user->role instanceof UserRole ? $user->role->value : $user->role;
+        if (!in_array($userRole, [UserRole::DRIVER->value, UserRole::WAREHOUSE_STAFF->value])) {
+            return $this->errorResponse('Akses ditolak. Anda hanya berhak mengaktifkan akun staf gudang dan kurir.', [], 'FORBIDDEN', 403);
+        }
+
         $user->update(['is_active' => true]);
         $this->auditLogService->log('user.activated', $user, null, ['is_active' => true], $request->user(), $request);
 
-        return $this->successResponse($user, 'User berhasil diaktifkan');
+        return $this->successResponse($user, 'Akun staf berhasil diaktifkan');
     }
 
     public function deactivateUser(Request $request, User $user): JsonResponse
     {
+        $userRole = $user->role instanceof UserRole ? $user->role->value : $user->role;
+        if (!in_array($userRole, [UserRole::DRIVER->value, UserRole::WAREHOUSE_STAFF->value])) {
+            return $this->errorResponse('Akses ditolak. Anda hanya berhak menonaktifkan akun staf gudang dan kurir.', [], 'FORBIDDEN', 403);
+        }
+
         $user->update(['is_active' => false]);
         $this->auditLogService->log('user.deactivated', $user, null, ['is_active' => false], $request->user(), $request);
 
-        return $this->successResponse($user, 'User berhasil dinonaktifkan');
+        return $this->successResponse($user, 'Akun staf berhasil dinonaktifkan');
     }
 
     // ==================== REGIONS ====================

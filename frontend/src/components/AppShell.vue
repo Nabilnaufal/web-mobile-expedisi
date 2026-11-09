@@ -15,12 +15,9 @@ const notificationReadLoading = ref(null)
 const roleName = { kepala_gudang: 'Kepala Gudang', warehouse_staff: 'Warehouse Staff', supplier: 'Pengirim', driver: 'Kurir', customer: 'Penerima' }
 const roleMenus = {
   kepala_gudang: [
-    { label: 'Dashboard', to: '/', icon: LayoutDashboard },
     { label: 'Kelola Staf & Akun', to: '/operations/admin', icon: Users },
     { label: 'Billing & Invoice', to: '/admin/billing', icon: Receipt },
     { label: 'Laporan & Ekspor', to: '/admin/reports', icon: FileSpreadsheet },
-    { label: 'Distribusi kendaraan', to: '/distribution', icon: Truck },
-    { label: 'Operasional gudang', to: '/operations/queue', icon: ClipboardCheck },
   ],
   warehouse_staff: [
     { label: 'Dashboard', to: '/', icon: LayoutDashboard }, { label: 'Scan & antrean', to: '/operations/queue', icon: ScanLine },
@@ -33,7 +30,11 @@ const roleMenus = {
   customer: [{ label: 'Lacak kiriman', to: '/track', icon: MapPin }, { label: 'Profil', to: '/profile', icon: UserRound }],
 }
 const menus = computed(() => roleMenus[state.user?.role] || [])
-const homePath = computed(() => state.user?.role === 'customer' ? '/track' : '/')
+const homePath = computed(() => {
+  if (state.user?.role === 'customer') return '/track'
+  if (state.user?.role === 'kepala_gudang') return '/operations/admin'
+  return '/'
+})
 const portalName = computed(() => ({ kepala_gudang: 'Pusat kendali', warehouse_staff: 'Operasional gudang', supplier: 'Portal pengirim', driver: 'Operasional kurir', customer: 'Pelacakan kiriman' }[state.user?.role] || 'Portal operasional'))
 const roleContext = computed(() => ({
   kepala_gudang: { title: 'Pusat kendali gudang', description: 'Operasional Sumatera Utara', icon: ChartNoAxesCombined, tone: 'text-violet-600', background: 'bg-violet-50' },

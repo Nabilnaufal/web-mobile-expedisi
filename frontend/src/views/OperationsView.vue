@@ -218,6 +218,9 @@ async function handleScanOrSubmit() {
 const filteredUsers = computed(() => {
   return (users.value || []).filter((u) => {
     const roleVal = typeof u.role === 'object' ? u.role?.value : u.role
+    // Hanya tampilkan staf operasional (driver dan warehouse_staff)
+    if (!['driver', 'warehouse_staff'].includes(roleVal)) return false
+
     if (userFilterRole.value && roleVal !== userFilterRole.value) return false
     if (userSearch.value) {
       const q = userSearch.value.toLowerCase()
@@ -488,7 +491,7 @@ onBeforeUnmount(stopCamera)
                 class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
                 :class="userFilterRole === '' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
               >
-                Semua Role ({{ users.length }})
+                Semua Staf ({{ users.filter(u => ['driver', 'warehouse_staff'].includes(u.role?.value || u.role)).length }})
               </button>
               <button
                 @click="userFilterRole = 'driver'"
@@ -503,13 +506,6 @@ onBeforeUnmount(stopCamera)
                 :class="userFilterRole === 'warehouse_staff' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
               >
                 Warehouse Staff ({{ users.filter(u => (u.role?.value || u.role) === 'warehouse_staff').length }})
-              </button>
-              <button
-                @click="userFilterRole = 'supplier'"
-                class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
-                :class="userFilterRole === 'supplier' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
-              >
-                Supplier / Pengirim ({{ users.filter(u => (u.role?.value || u.role) === 'supplier').length }})
               </button>
             </div>
 
@@ -712,7 +708,6 @@ onBeforeUnmount(stopCamera)
               <select v-model="createUserData.role" class="input" required>
                 <option value="driver">Kurir / Driver</option>
                 <option value="warehouse_staff">Warehouse Staff (Gudang)</option>
-                <option value="supplier">Supplier / Pengirim</option>
               </select>
             </div>
             <div>

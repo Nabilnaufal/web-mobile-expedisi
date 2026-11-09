@@ -15,9 +15,9 @@ import BillingView from '../views/BillingView.vue'
 const routes = [
   { path: '/login', component: LoginView, meta: { public: true } },
   { path: '/track', component: TrackingView, meta: { public: true } },
-  { path: '/', component: DashboardView, meta: { roles: ['kepala_gudang', 'warehouse_staff', 'supplier', 'driver'] } },
+  { path: '/', component: DashboardView, meta: { roles: ['warehouse_staff', 'supplier', 'driver'] } },
   { path: '/operations/:section', component: OperationsView, meta: { roles: ['warehouse_staff', 'kepala_gudang'] } },
-  { path: '/distribution', component: DistributionView, meta: { roles: ['warehouse_staff', 'kepala_gudang'] } },
+  { path: '/distribution', component: DistributionView, meta: { roles: ['warehouse_staff'] } },
   { path: '/admin/billing', component: BillingView, meta: { roles: ['kepala_gudang'] } },
   { path: '/admin/reports', component: ReportsView, meta: { roles: ['kepala_gudang'] } },
   { path: '/shipments/new', component: ShipmentFormView, meta: { roles: ['supplier'] } },
@@ -28,7 +28,9 @@ const routes = [
     path: '/:pathMatch(.*)*',
     redirect: () => {
       const { state } = useAuth()
-      return state.user?.role === 'customer' ? '/track' : '/'
+      if (state.user?.role === 'customer') return '/track'
+      if (state.user?.role === 'kepala_gudang') return '/operations/admin'
+      return '/'
     },
   },
 ]
@@ -37,11 +39,16 @@ router.beforeEach((to) => {
   const { isLoggedIn, state } = useAuth()
   if (!to.meta.public && !isLoggedIn.value) return '/login'
   if (state.user?.role === 'customer' && (to.path === '/' || to.path === '/login')) return '/track'
+  if (state.user?.role === 'kepala_gudang' && (to.path === '/' || to.path === '/login')) return '/operations/admin'
   if (to.meta.roles && !to.meta.roles.includes(state.user?.role)) {
-    return state.user?.role === 'customer' ? '/track' : '/'
+    if (state.user?.role === 'customer') return '/track'
+    if (state.user?.role === 'kepala_gudang') return '/operations/admin'
+    return '/'
   }
   if (to.path === '/login' && isLoggedIn.value) {
-    return state.user?.role === 'customer' ? '/track' : '/'
+    if (state.user?.role === 'customer') return '/track'
+    if (state.user?.role === 'kepala_gudang') return '/operations/admin'
+    return '/'
   }
 })
 export default router
