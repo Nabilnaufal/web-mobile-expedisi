@@ -2,20 +2,27 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Models\Shipment;
+use App\Enums\ShipmentStatus;
 use App\Models\Region;
+use App\Models\Shipment;
+use App\Models\ShipmentStatusHistory;
+use App\Models\SupplierNotificationRead;
 use App\Models\SupplierProfile;
 use App\Services\ShipmentService;
 use App\Services\TrackingService;
+use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class SupplierController extends BaseApiController
 {
     public function __construct(
         protected ShipmentService $shipmentService,
-        protected TrackingService $trackingService
+        protected TrackingService $trackingService,
+        protected AuditLogService $auditLogService
     ) {}
 
     public function profile(Request $request): JsonResponse
@@ -27,26 +34,149 @@ class SupplierController extends BaseApiController
             'address' => '',
         ]);
 
-        return $this->successResponse($profile->load('region'), 'Profil supplier berhasil dimuat');
+        return $this->successResponse([
+            'user' => $this->userPayload($user),
+            'profile' => $profile->load('region'),
+        ], 'Profil supplier berhasil dimuat');
     }
 
     public function updateProfile(Request $request): JsonResponse
     {
         $user = $request->user();
         $validated = $request->validate([
+            'name' => 'sometimes|required|string|max:255',
+            'email' => ['sometimes', 'required', 'email', Rule::unique('users', 'email')->ignore($user->id)],
+            'current_password' => 'nullable|string',
+            'password' => 'nullable|string|min:8|confirmed',
+            'phone' => 'nullable|string|max:30',
             'company_name' => 'nullable|string|max:255',
-            'contact_name' => 'required|string|max:255',
-            'phone' => 'required|string|max:30',
-            'address' => 'required|string',
+            'contact_name' => 'nullable|string|max:255',
+            'address' => 'nullable|string|max:2000',
             'region_id' => 'nullable|exists:regions,id',
         ]);
 
-        $profile = SupplierProfile::updateOrCreate(
-            ['user_id' => $user->id],
-            $validated
-        );
+        $emailChanged = array_key_exists('email', $validated) && $validated['email'] !== $user->email;
+        $passwordChanged = !empty($validated['password']);
 
-        return $this->successResponse($profile->load('region'), 'Profil supplier berhasil diperbarui');
+        if (($emailChanged || $passwordChanged) && (!isset($validated['current_password']) || !Hash::check($validated['current_password'], $user->password))) {
+            throw ValidationException::withMessages([
+                'current_password' => ['Masukkan password saat ini untuk mengubah email atau password.'],
+            ]);
+        }
+
+        $oldUser = $user->only(['name', 'email', 'phone']);
+        $userData = array_intersect_key($validated, array_flip(['name', 'email', 'phone']));
+        if ($passwordChanged) {
+            $userData['password'] = Hash::make($validated['password']);
+        }
+        if (!empty($userData)) {
+            $user->update($userData);
+        }
+
+        $profileData = array_intersect_key($validated, array_flip(['company_name', 'contact_name', 'phone', 'address', 'region_id']));
+        $profile = $user->supplierProfile ?: $user->supplierProfile()->create([
+            'contact_name' => $user->name,
+            'phone' => $user->phone ?: '',
+            'address' => '',
+        ]);
+        if (!empty($profileData)) {
+            $profile->update($profileData);
+        }
+
+        $this->auditLogService->log('supplier.profile_updated', $user, $oldUser, [
+            'name' => $user->name,
+            'email' => $user->email,
+            'phone' => $user->phone,
+            'password_changed' => $passwordChanged,
+        ], $user, $request);
+
+        return $this->successResponse([
+            'user' => $this->userPayload($user->fresh()),
+            'profile' => $profile->fresh()->load('region'),
+        ], 'Profil supplier berhasil diperbarui');
+    }
+
+    private function userPayload($user): array
+    {
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'role' => $user->role->value,
+            'role_label' => $user->role->label(),
+            'phone' => $user->phone,
+            'is_active' => $user->is_active,
+        ];
+    }
+
+    public function notifications(Request $request): JsonResponse
+    {
+        $notificationStatuses = [
+            ShipmentStatus::MENUNGGU_PICKUP->value,
+            ShipmentStatus::DALAM_PENGIRIMAN->value,
+            ShipmentStatus::DITERIMA->value,
+        ];
+
+        $histories = ShipmentStatusHistory::query()
+            ->with('shipment:id,tracking_number,item_name,recipient_name')
+            ->whereHas('shipment', fn ($query) => $query->where('supplier_id', $request->user()->id))
+            ->whereIn('new_status', $notificationStatuses)
+            ->whereNotExists(function ($query) use ($request) {
+                $query->selectRaw('1')
+                    ->from('supplier_notification_reads')
+                    ->whereColumn('supplier_notification_reads.shipment_status_history_id', 'shipment_status_histories.id')
+                    ->where('supplier_notification_reads.user_id', $request->user()->id);
+            })
+            ->orderByDesc('changed_at')
+            ->limit(min((int) $request->query('limit', 20), 50))
+            ->get();
+
+        $messages = [
+            ShipmentStatus::MENUNGGU_PICKUP->value => ['Permintaan pickup berhasil dibuat', 'Permintaan penjemputan sudah masuk ke antrean operasional.'],
+            ShipmentStatus::DALAM_PENGIRIMAN->value => ['Pickup berhasil', 'Paket sudah diambil kurir dan sedang dikirim.'],
+            ShipmentStatus::DITERIMA->value => ['Paket telah diterima customer', 'Paket sudah diserahkan dan diterima oleh customer.'],
+        ];
+
+        return $this->successResponse(
+            $histories->map(function (ShipmentStatusHistory $history) use ($messages) {
+                $status = $history->new_status->value;
+                [$title, $message] = $messages[$status] ?? ['Status paket diperbarui', 'Status paket mengalami perubahan.'];
+
+                return [
+                    'id' => $history->id,
+                    'status' => $status,
+                    'title' => $title,
+                    'message' => $message,
+                    'tracking_number' => $history->shipment?->tracking_number,
+                    'item_name' => $history->shipment?->item_name,
+                    'recipient_name' => $history->shipment?->recipient_name,
+                    'changed_at' => $history->changed_at?->toIso8601String(),
+                ];
+            })->values(),
+            'Notifikasi supplier berhasil dimuat'
+        );
+    }
+
+    public function markNotificationRead(Request $request, ShipmentStatusHistory $history): JsonResponse
+    {
+        $isSupplierShipment = $history->shipment()
+            ->where('supplier_id', $request->user()->id)
+            ->exists();
+
+        if (!$isSupplierShipment || !in_array($history->new_status->value, [
+            ShipmentStatus::MENUNGGU_PICKUP->value,
+            ShipmentStatus::DALAM_PENGIRIMAN->value,
+            ShipmentStatus::DITERIMA->value,
+        ], true)) {
+            return $this->errorResponse('Notifikasi tidak ditemukan.', [], 'NOT_FOUND', 404);
+        }
+
+        SupplierNotificationRead::firstOrCreate([
+            'user_id' => $request->user()->id,
+            'shipment_status_history_id' => $history->id,
+        ], ['read_at' => now()]);
+
+        return $this->successResponse([], 'Notifikasi ditandai sudah dibaca');
     }
 
     public function shipments(Request $request): JsonResponse

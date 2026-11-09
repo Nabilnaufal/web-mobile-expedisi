@@ -8,23 +8,36 @@ import ShipmentFormView from '../views/ShipmentFormView.vue'
 import ShipmentLabelView from '../views/ShipmentLabelView.vue'
 import TrackingView from '../views/TrackingView.vue'
 import DriverScanView from '../views/DriverScanView.vue'
+import ProfileView from '../views/ProfileView.vue'
 
 const routes = [
   { path: '/login', component: LoginView, meta: { public: true } },
   { path: '/track', component: TrackingView, meta: { public: true } },
-  { path: '/', component: DashboardView },
+  { path: '/', component: DashboardView, meta: { roles: ['kepala_gudang', 'warehouse_staff', 'supplier', 'driver'] } },
   { path: '/operations/:section', component: OperationsView, meta: { roles: ['warehouse_staff', 'kepala_gudang'] } },
   { path: '/distribution', component: DistributionView, meta: { roles: ['warehouse_staff', 'kepala_gudang'] } },
   { path: '/shipments/new', component: ShipmentFormView, meta: { roles: ['supplier'] } },
   { path: '/shipments/:id/label', component: ShipmentLabelView, meta: { roles: ['supplier'] } },
+  { path: '/profile', component: ProfileView, meta: { roles: ['supplier', 'customer'] } },
   { path: '/driver/scan', component: DriverScanView, meta: { roles: ['driver'] } },
-  { path: '/:pathMatch(.*)*', redirect: '/' },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: () => {
+      const { state } = useAuth()
+      return state.user?.role === 'customer' ? '/track' : '/'
+    },
+  },
 ]
 const router = createRouter({ history: createWebHistory(), routes })
 router.beforeEach((to) => {
   const { isLoggedIn, state } = useAuth()
   if (!to.meta.public && !isLoggedIn.value) return '/login'
-  if (to.meta.roles && !to.meta.roles.includes(state.user?.role)) return '/'
-  if (to.path === '/login' && isLoggedIn.value) return '/'
+  if (state.user?.role === 'customer' && (to.path === '/' || to.path === '/login')) return '/track'
+  if (to.meta.roles && !to.meta.roles.includes(state.user?.role)) {
+    return state.user?.role === 'customer' ? '/track' : '/'
+  }
+  if (to.path === '/login' && isLoggedIn.value) {
+    return state.user?.role === 'customer' ? '/track' : '/'
+  }
 })
 export default router

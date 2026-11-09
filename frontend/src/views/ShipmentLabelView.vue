@@ -1,10 +1,11 @@
 <script setup>
 import { nextTick, onMounted, ref } from 'vue'
-import { ArrowLeft, Boxes, CheckCircle2, Printer } from '@lucide/vue'
+import { ArrowLeft, CheckCircle2, Printer } from '@lucide/vue'
 import JsBarcode from 'jsbarcode'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '../components/AppShell.vue'
 import { supplierApi } from '../api/client'
+import logoUrl from '../../../assets/PT. Antar Barang Speed Logo.png'
 
 const route = useRoute()
 const router = useRouter()
@@ -58,7 +59,7 @@ onMounted(load)
 
     <article v-else-if="shipment" class="printable-label mx-auto max-w-[440px] overflow-hidden rounded-2xl border border-slate-300 bg-white text-slate-900 shadow-sm">
       <header class="flex items-start justify-between border-b-2 border-slate-900 p-5">
-        <div class="flex items-center gap-2"><span class="print-brand-mark grid size-9 place-items-center rounded-lg bg-blue-700 text-white"><Boxes :size="18" /></span><div><b class="block text-sm">PT. Antar Barang</b><small class="text-[10px] text-slate-500">LABEL PENGIRIMAN</small></div></div>
+        <div class="flex items-center gap-2.5"><span class="print-brand-mark flex size-10 shrink-0 items-center justify-center rounded-lg p-1"><img :src="logoUrl" alt="PT. Antar Barang" class="h-full w-full object-contain" /></span><div><b class="block text-sm font-bold leading-tight">PT. Antar Barang</b><small class="block text-[10px] text-slate-500">LABEL PENGIRIMAN</small></div></div>
         <div class="text-right"><small class="block text-[10px] font-bold uppercase text-slate-500">Layanan</small><b class="text-xs">{{ shipment.service?.name || 'Pengiriman' }}</b></div>
       </header>
 

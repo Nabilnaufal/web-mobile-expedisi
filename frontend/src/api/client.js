@@ -47,10 +47,20 @@ export const warehouseApi = {
   ready: (id) => api.post(`/warehouse/manifests/${id}/ready`),
 }
 export const supplierApi = {
+  profile: () => api.get('/supplier/profile'),
+  updateProfile: (payload) => api.put('/supplier/profile', payload),
+  notifications: () => api.get('/supplier/notifications', { params: { limit: 20 } }),
+  markNotificationRead: (historyId) => api.post(`/supplier/notifications/${historyId}/read`),
   shipments: () => api.get('/supplier/shipments', { params: { per_page: 100 } }),
   show: (id) => api.get(`/supplier/shipments/${id}`),
   resolveRegion: (payload) => api.post('/supplier/regions/resolve', payload),
   create: (payload) => api.post('/supplier/shipments', payload),
+}
+export const customerApi = {
+  profile: () => api.get('/customer/profile'),
+  updateProfile: (payload) => api.put('/customer/profile', payload),
+  track: (resi) => api.get(`/customer/tracking/${resi}`),
+  confirmReceipt: (resi, payload = {}) => api.post(`/customer/tracking/${resi}/confirm-receipt`, payload),
 }
 export const adminApi = {
   users: () => api.get('/admin/users', { params: { per_page: 100 } }),

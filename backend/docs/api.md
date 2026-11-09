@@ -146,8 +146,11 @@ curl -X POST http://localhost:8000/api/v1/auth/login \
 ## 4. Supplier (`/api/v1/supplier`)
 Role Wajib: `supplier`
 
-* `GET /api/v1/supplier/profile`: Profil pengirim
-* `PUT /api/v1/supplier/profile`: Perbarui nama kontak, alamat, telepon
+* `GET /api/v1/supplier/profile`: Profil pengirim beserta identitas akun login
+* `PUT /api/v1/supplier/profile`: Perbarui nama, email, telepon, dan data profil pengirim
+  * Perubahan email atau password wajib menyertakan `current_password`
+  * Password baru memakai `password` dan `password_confirmation` (minimal 8 karakter)
+* `GET /api/v1/supplier/notifications`: Notifikasi aktivitas status paket milik pengirim
 * `GET /api/v1/supplier/shipments`: Daftar paket kiriman pengirim
 * `POST /api/v1/supplier/shipments`: Buat order pengiriman baru
   * Menerbitkan nomor resi internal unik `AB-YYYYMMDD-XXXXX`
@@ -198,6 +201,8 @@ Role Wajib: `driver`
 Role Wajib: `customer`
 
 * `GET /api/v1/customer/profile`: Profil pelanggan
+* `PUT /api/v1/customer/profile`: Perbarui nama, email, telepon, dan password akun penerima
+  * Perubahan email atau password wajib menyertakan `current_password`
 * `GET /api/v1/customer/tracking/{resi}`: Lacak nomor resi
 * `POST /api/v1/customer/tracking/{resi}/confirm-receipt`: Konfirmasi barang telah sampai dan diterima
 

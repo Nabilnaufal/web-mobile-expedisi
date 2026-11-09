@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
@@ -117,5 +118,40 @@ class AuthTest extends TestCase
         $this->assertDatabaseMissing('personal_access_tokens', [
             'id' => $tokenId,
         ]);
+    }
+
+    public function test_supplier_dapat_memperbarui_identitas_dan_passwordnya_sendiri(): void
+    {
+        $user = User::factory()->create([
+            'name' => 'Supplier Lama',
+            'email' => 'supplier-lama@antarbarang.com',
+            'password' => bcrypt('password-lama'),
+            'role' => UserRole::SUPPLIER,
+            'is_active' => true,
+        ]);
+
+        $token = $user->createToken('Supplier Web')->plainTextToken;
+
+        $response = $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->putJson('/api/v1/supplier/profile', [
+                'name' => 'Supplier Baru',
+                'email' => 'supplier-baru@antarbarang.com',
+                'phone' => '081234567890',
+                'current_password' => 'password-lama',
+                'password' => 'password-baru',
+                'password_confirmation' => 'password-baru',
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.user.name', 'Supplier Baru')
+            ->assertJsonPath('data.user.email', 'supplier-baru@antarbarang.com');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $user->id,
+            'name' => 'Supplier Baru',
+            'email' => 'supplier-baru@antarbarang.com',
+            'phone' => '081234567890',
+        ]);
+        $this->assertTrue(Hash::check('password-baru', $user->fresh()->password));
     }
 }

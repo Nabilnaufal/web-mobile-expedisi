@@ -43,6 +43,8 @@ Route::prefix('v1')->group(function () {
         ->group(function () {
             Route::get('/profile', [SupplierController::class, 'profile']);
             Route::put('/profile', [SupplierController::class, 'updateProfile']);
+            Route::get('/notifications', [SupplierController::class, 'notifications']);
+            Route::post('/notifications/{history}/read', [SupplierController::class, 'markNotificationRead']);
         Route::post('/regions/resolve', [SupplierController::class, 'resolveDestinationRegion']);
             Route::get('/shipments', [SupplierController::class, 'shipments']);
             Route::post('/shipments', [SupplierController::class, 'createShipment']);
