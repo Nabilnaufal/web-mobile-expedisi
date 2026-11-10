@@ -68,6 +68,19 @@ const actionBusy = ref(false)
 const lookupLoading = ref(false)
 const lastScannedResi = ref('')
 
+const activeManifestInfo = computed(() => {
+  if (!activeShipment.value) return null
+  const items = activeShipment.value.manifest_items || activeShipment.value.manifestItems || []
+  if (!items.length) return null
+  const activeItem = items.find(i => {
+    const st = i.manifest?.status?.value || i.manifest?.status
+    return ['draft', 'siap_berangkat', 'dalam_perjalanan'].includes(st)
+  }) || items[items.length - 1]
+
+  if (!activeItem || !activeItem.manifest) return null
+  return activeItem.manifest
+})
+
 const title = computed(() => ({
   queue: ['Scan & operasional paket', 'Pindai barcode atau masukkan nomor resi untuk update alur pengiriman paket secara otomatis.'],
   algorithm: ['Hasil penjadwalan otomatis', 'Priority scoring dan greedy allocation dijalankan sistem saat paket masuk antrean persiapan.'],
@@ -550,6 +563,23 @@ onBeforeUnmount(stopCamera)
                     </p>
                   </div>
                   <StatusPill :value="activeShipment.current_status" />
+                </div>
+              </div>
+
+              <!-- Info Armada & Manifest Penugasan Truk -->
+              <div v-if="activeManifestInfo" class="rounded-xl bg-teal-50/80 border border-teal-200 p-3.5 text-xs space-y-1.5">
+                <div class="flex items-center justify-between text-teal-900 font-bold">
+                  <span class="flex items-center gap-1.5">
+                    <Truck :size="16" class="text-teal-700" />
+                    {{ activeManifestInfo.vehicle?.vehicle_type || 'Armada Truk' }} ({{ activeManifestInfo.vehicle?.plate_number || activeManifestInfo.vehicle?.code || '-' }})
+                  </span>
+                  <span class="font-mono text-[11px] bg-teal-100 px-2 py-0.5 rounded text-teal-900">
+                    {{ activeManifestInfo.manifest_number }}
+                  </span>
+                </div>
+                <div class="flex items-center justify-between text-teal-800 text-[11px]">
+                  <span>Driver Penanggung Jawab:</span>
+                  <b class="text-slate-900">{{ activeManifestInfo.driver?.name || 'Driver' }}</b>
                 </div>
               </div>
 

@@ -49,6 +49,7 @@ export const warehouseApi = {
   sort: (id) => api.post(`/warehouse/shipments/${id}/sort`, { note: 'Paket masuk proses sortir' }),
   prepare: (id) => api.post(`/warehouse/shipments/${id}/prepare`, { note: 'Siap dialokasikan sistem' }),
   ready: (id) => api.post(`/warehouse/manifests/${id}/ready`),
+  dispatch: (id, payload = {}) => api.post(`/warehouse/manifests/${id}/dispatch`, payload),
 }
 export const supplierApi = {
   profile: () => api.get('/supplier/profile'),

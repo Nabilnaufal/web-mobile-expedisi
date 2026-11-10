@@ -2,19 +2,23 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\ManifestStatus;
 use App\Enums\ShipmentStatus;
+use App\Enums\UserRole;
+use App\Enums\VehicleStatus;
+use App\Enums\VerificationStatus;
 use App\Models\Manifest;
 use App\Models\ManifestItem;
 use App\Models\Shipment;
 use App\Models\ShipmentStatusHistory;
 use App\Models\User;
 use App\Models\Vehicle;
-use App\Enums\UserRole;
-use App\Enums\VehicleStatus;
 use App\Services\GreedySchedulingService;
 use App\Services\ManifestService;
 use App\Services\PriorityScoringService;
+use App\Services\RoutePlanningService;
 use App\Services\ShipmentStatusService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -24,7 +28,8 @@ class WarehouseController extends BaseApiController
         protected ShipmentStatusService $statusService,
         protected ManifestService $manifestService,
         protected GreedySchedulingService $schedulingService,
-        protected PriorityScoringService $priorityScoringService
+        protected PriorityScoringService $priorityScoringService,
+        protected RoutePlanningService $routePlanningService
     ) {}
 
     public function resources(): JsonResponse
@@ -250,13 +255,17 @@ class WarehouseController extends BaseApiController
                 $curr = ShipmentStatus::DITERIMA_DI_GUDANG;
             }
 
-            // Move to dalam_pengiriman directly per user specification for second scan in warehouse
-            $updated = $this->statusService->transition(
-                $shipment->fresh(),
-                ShipmentStatus::DALAM_PENGIRIMAN,
-                $user,
-                ['note' => $note ?? 'Paket ditempatkan di truk armada via scan gudang', 'source' => 'web_scan']
-            );
+            // Move to dijadwalkan (dimuat ke truk di gudang, menunggu konfirmasi penugasan & keberangkatan armada)
+            if ($shipment->current_status !== ShipmentStatus::DIJADWALKAN && $shipment->current_status !== ShipmentStatus::DALAM_PENGIRIMAN) {
+                $updated = $this->statusService->transition(
+                    $shipment->fresh(),
+                    ShipmentStatus::DIJADWALKAN,
+                    $user,
+                    ['note' => $note ?? 'Paket dimuat ke truk armada di gudang via scan resi', 'source' => 'web_scan']
+                );
+            } else {
+                $updated = $shipment->fresh();
+            }
 
             // Also attach/load to manifest if item exists or draft manifest exists
             $refreshedShipment = $updated->load(['manifestItems.manifest.vehicle', 'manifestItems.manifest.driver', 'destinationRegion']);
@@ -268,9 +277,32 @@ class WarehouseController extends BaseApiController
 
             if ($activeItem) {
                 $this->manifestService->loadItem($activeItem->manifest, $activeItem);
+            } else {
+                // Auto-create manifest: cari atau buat manifest untuk koridor tujuan paket ini
+                $manifest = $this->autoAssignToManifest($refreshedShipment, $user);
+                if ($manifest) {
+                    $updated->load(['manifestItems.manifest.vehicle', 'manifestItems.manifest.driver']);
+                }
             }
 
-            return $this->successResponse($updated, "Paket {$cleanResi} berhasil di-scan: Ditempatkan di truk & berstatus Dalam Pengiriman.");
+            $manifestInfo = '';
+            $finalShipment = $updated->fresh(['manifestItems.manifest.vehicle', 'manifestItems.manifest.driver']);
+            $assignedItem = $finalShipment->manifestItems
+                ->first(function ($item) {
+                    $st = $item->manifest?->status?->value ?? $item->manifest?->status;
+                    return in_array($st, ['draft', 'siap_berangkat', 'dalam_perjalanan']);
+                });
+            if ($assignedItem && $assignedItem->manifest) {
+                $m = $assignedItem->manifest;
+                $vehicleInfo = $m->vehicle ? "{$m->vehicle->vehicle_type} ({$m->vehicle->plate_number})" : 'Belum ada truk';
+                $driverInfo = $m->driver ? $m->driver->name : 'Belum ada driver';
+                $manifestInfo = " Dimuat ke Truk: {$vehicleInfo} (Manifest {$m->manifest_number}). Silakan tugaskan kurir & berangkatkan armada pada menu Distribusi.";
+            }
+
+            return $this->successResponse(
+                $finalShipment,
+                "Paket {$cleanResi} berhasil dimuat ke dalam truk.{$manifestInfo}"
+            );
         }
 
         return $this->errorResponse("Tindakan '{$action}' tidak dikenal.", [], 'INVALID_ACTION', 422);
@@ -370,7 +402,19 @@ class WarehouseController extends BaseApiController
 
     public function manifests(Request $request): JsonResponse
     {
-        $manifests = Manifest::with(['vehicle', 'driver'])
+        // Auto-heal: kaitkan paket yang berstatus dijadwalkan / dalam_pengiriman tapi belum masuk manifest
+        $orphaned = Shipment::whereIn('current_status', [
+                ShipmentStatus::DIJADWALKAN,
+                ShipmentStatus::DALAM_PENGIRIMAN,
+            ])
+            ->whereDoesntHave('manifestItems')
+            ->get();
+
+        foreach ($orphaned as $shipment) {
+            $this->autoAssignToManifest($shipment, $request->user());
+        }
+
+        $manifests = Manifest::with(['vehicle', 'driver', 'items.shipment.destinationRegion'])
             ->orderBy('created_at', 'desc')
             ->paginate($request->query('per_page', 20));
 
@@ -472,6 +516,74 @@ class WarehouseController extends BaseApiController
         return $this->successResponse($updated, 'Manifest berhasil ditandai siap berangkat');
     }
 
+    public function dispatchManifest(Request $request, Manifest $manifest): JsonResponse
+    {
+        $validated = $request->validate([
+            'driver_id' => 'nullable|exists:users,id',
+            'vehicle_id' => 'nullable|exists:vehicles,id',
+            'note' => 'nullable|string',
+        ]);
+
+        $user = $request->user();
+
+        // 1. Jika driver dipilih / diubah
+        if (!empty($validated['driver_id'])) {
+            $driver = User::where('id', $validated['driver_id'])
+                ->where('role', UserRole::DRIVER->value)
+                ->where('is_active', true)
+                ->firstOrFail();
+            $manifest->driver_id = $driver->id;
+        }
+
+        // 2. Jika armada kendaraan dipilih / diubah
+        if (!empty($validated['vehicle_id'])) {
+            $manifest->vehicle_id = $validated['vehicle_id'];
+        }
+
+        // 3. Ubah status manifest menjadi DALAM_PERJALANAN
+        $manifest->status = ManifestStatus::DALAM_PERJALANAN;
+        $manifest->actual_departure_at = Carbon::now();
+        $manifest->save();
+
+        // 4. Ubah status kendaraan menjadi DALAM_PERJALANAN
+        if ($manifest->vehicle) {
+            $manifest->vehicle->update([
+                'status' => VehicleStatus::DALAM_PERJALANAN,
+                'current_driver_id' => $manifest->driver_id,
+            ]);
+        }
+
+        // 5. Ubah semua paket di dalam manifest menjadi DALAM_PENGIRIMAN
+        $manifest->load(['items.shipment', 'driver', 'vehicle']);
+        foreach ($manifest->items as $item) {
+            $shipment = $item->shipment;
+            if ($shipment && $shipment->current_status !== ShipmentStatus::DALAM_PENGIRIMAN && $shipment->current_status !== ShipmentStatus::DITERIMA) {
+                $this->statusService->transition(
+                    $shipment,
+                    ShipmentStatus::DALAM_PENGIRIMAN,
+                    $user,
+                    [
+                        'manifest_id' => $manifest->id,
+                        'vehicle_id' => $manifest->vehicle_id,
+                        'note' => $validated['note'] ?? "Armada resmi diberangkatkan, paket dalam pengiriman oleh driver {$manifest->driver?->name}",
+                        'source' => 'web_dispatch',
+                    ]
+                );
+            }
+            if (!$item->loaded_at) {
+                $item->update([
+                    'loaded_at' => Carbon::now(),
+                    'verification_status' => VerificationStatus::VERIFIED,
+                ]);
+            }
+        }
+
+        return $this->successResponse(
+            $manifest->fresh(['vehicle', 'driver', 'items.shipment.destinationRegion']),
+            "Manifest {$manifest->manifest_number} berhasil diberangkatkan! Driver {$manifest->driver?->name} telah ditugaskan dan seluruh paket kini berstatus Dalam Pengiriman."
+        );
+    }
+
     public function scanHistory(Request $request): JsonResponse
     {
         $histories = ShipmentStatusHistory::with(['shipment.service', 'shipment.destinationRegion', 'user', 'vehicle'])
@@ -479,5 +591,169 @@ class WarehouseController extends BaseApiController
             ->paginate($request->query('per_page', 50));
 
         return $this->successResponse($histories->items(), 'Riwayat scan berhasil dimuat');
+    }
+
+    /**
+     * Auto-assign paket ke manifest yang sesuai.
+     * 1. Cari manifest aktif/draft yang cocok dengan koridor tujuan paket
+     * 2. Jika tidak ada, buat manifest baru secara otomatis dan tandai dalam perjalanan
+     */
+    private function autoAssignToManifest(Shipment $shipment, User $actor): ?Manifest
+    {
+        $shipment->loadMissing('destinationRegion');
+        $corridor = $this->routePlanningService->corridor($shipment->destinationRegion);
+
+        // 1. Cari manifest aktif/draft yang sudah ada dan cocok dengan koridor
+        $existingManifest = Manifest::with(['vehicle', 'driver'])
+            ->whereIn('status', [
+                ManifestStatus::DRAFT,
+                ManifestStatus::SIAP_BERANGKAT,
+                ManifestStatus::DALAM_PERJALANAN,
+            ])
+            ->where('destination_zone', $corridor)
+            ->latest()
+            ->first();
+
+        if ($existingManifest) {
+            $alreadyAdded = ManifestItem::where('manifest_id', $existingManifest->id)
+                ->where('shipment_id', $shipment->id)
+                ->first();
+
+            if (!$alreadyAdded) {
+                try {
+                    $item = $this->manifestService->addItem($existingManifest, $shipment, $actor);
+                    $this->manifestService->loadItem($existingManifest, $item);
+                } catch (\Exception $e) {
+                    $item = ManifestItem::create([
+                        'manifest_id' => $existingManifest->id,
+                        'shipment_id' => $shipment->id,
+                        'priority_order' => $existingManifest->items()->count() + 1,
+                        'weight' => $shipment->weight,
+                        'volume' => $shipment->volume_weight,
+                        'verification_status' => VerificationStatus::VERIFIED,
+                        'loaded_at' => Carbon::now(),
+                    ]);
+                    $this->manifestService->recalculateManifestTotals($existingManifest);
+                }
+            } else {
+                if (!$alreadyAdded->loaded_at) {
+                    $this->manifestService->loadItem($existingManifest, $alreadyAdded);
+                }
+            }
+
+            return $existingManifest->fresh(['vehicle', 'driver', 'items.shipment']);
+        }
+
+        // 2. Tidak ada manifest yang cocok — buat baru
+        $vehicle = Vehicle::query()
+            ->where('status', VehicleStatus::TERSEDIA)
+            ->whereDoesntHave('manifests', fn ($q) => $q->whereIn('status', ['draft', 'siap_berangkat', 'dalam_perjalanan']))
+            ->orderBy('max_weight', 'desc')
+            ->first();
+
+        if (!$vehicle) {
+            $vehicle = Vehicle::query()
+                ->where('status', VehicleStatus::TERSEDIA)
+                ->orderBy('max_weight', 'desc')
+                ->first();
+        }
+
+        if (!$vehicle) {
+            $vehicle = Vehicle::first();
+        }
+
+        if (!$vehicle) {
+            return null;
+        }
+
+        // Cari driver aktif
+        $driver = $vehicle->currentDriver;
+        if (!$driver || !$driver->is_active || $driver->role !== UserRole::DRIVER->value) {
+            $driver = User::where('role', UserRole::DRIVER->value)
+                ->where('is_active', true)
+                ->whereDoesntHave('manifestsAsDriver', fn ($q) => $q->whereIn('status', ['draft', 'siap_berangkat', 'dalam_perjalanan']))
+                ->first();
+        }
+
+        if (!$driver) {
+            $driver = User::where('role', UserRole::DRIVER->value)
+                ->where('is_active', true)
+                ->first();
+        }
+
+        if (!$driver) {
+            return null;
+        }
+
+        try {
+            $manifest = $this->manifestService->createManifest([
+                'vehicle_id' => $vehicle->id,
+                'driver_id' => $driver->id,
+                'destination_zone' => $corridor,
+                'priority_algorithm' => 'auto_scan',
+                'optimization_summary' => [
+                    'auto_created' => true,
+                    'trigger' => 'warehouse_scan_load_truck',
+                    'corridor' => $corridor,
+                    'created_at' => Carbon::now()->toDateTimeString(),
+                ],
+                'shipment_ids' => [$shipment->id],
+            ], $actor);
+
+            // Tandai item loaded & manifest dalam_perjalanan
+            $item = $manifest->items()->where('shipment_id', $shipment->id)->first();
+            if ($item) {
+                $this->manifestService->loadItem($manifest, $item);
+            }
+
+            $manifest->update([
+                'status' => ManifestStatus::SIAP_BERANGKAT,
+            ]);
+
+            $vehicle->update([
+                'status' => VehicleStatus::TERSEDIA,
+                'current_driver_id' => $driver->id,
+            ]);
+
+            return $manifest->fresh(['vehicle', 'driver', 'items.shipment']);
+        } catch (\Exception $e) {
+            try {
+                $manifestNumber = $this->manifestService->generateManifestNumber();
+                $manifest = Manifest::create([
+                    'manifest_number' => $manifestNumber,
+                    'vehicle_id' => $vehicle->id,
+                    'driver_id' => $driver->id,
+                    'destination_zone' => $corridor,
+                    'status' => ManifestStatus::SIAP_BERANGKAT,
+                    'priority_algorithm' => 'auto_scan',
+                    'optimization_summary' => [
+                        'auto_created' => true,
+                        'trigger' => 'warehouse_scan_load_truck_fallback',
+                        'corridor' => $corridor,
+                    ],
+                ]);
+
+                ManifestItem::create([
+                    'manifest_id' => $manifest->id,
+                    'shipment_id' => $shipment->id,
+                    'priority_order' => 1,
+                    'weight' => $shipment->weight,
+                    'volume' => $shipment->volume_weight,
+                    'verification_status' => VerificationStatus::VERIFIED,
+                    'loaded_at' => Carbon::now(),
+                ]);
+
+                $vehicle->update([
+                    'status' => VehicleStatus::TERSEDIA,
+                    'current_driver_id' => $driver->id,
+                ]);
+
+                $this->manifestService->recalculateManifestTotals($manifest);
+
+                return $manifest->fresh(['vehicle', 'driver', 'items.shipment']);
+            } catch (\Exception $e2) {
+                return null;
+            }
+        }
     }
 }

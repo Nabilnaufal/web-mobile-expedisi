@@ -35,11 +35,13 @@ enum ShipmentStatus: string
             ]),
             self::DITERIMA_DI_GUDANG => in_array($target, [
                 self::DALAM_SORTIR,
+                self::DIJADWALKAN,
                 self::DALAM_PENGIRIMAN,
                 self::DIBATALKAN,
             ]),
             self::DALAM_SORTIR => in_array($target, [
                 self::DALAM_PERSIAPAN,
+                self::DIJADWALKAN,
                 self::DALAM_PENGIRIMAN,
             ]),
             self::DALAM_PERSIAPAN => in_array($target, [

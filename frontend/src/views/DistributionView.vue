@@ -20,11 +20,17 @@ import { warehouseApi } from '../api/client'
 const manifests = ref([])
 const resources = ref({ vehicles: [], all_vehicles: [], drivers: [] })
 const selected = ref(null)
+const selectedDriverId = ref('')
 const loading = ref(true)
 const error = ref('')
 const notice = ref('')
 const actionError = ref('')
 const busy = ref(false)
+
+const isDispatched = computed(() => {
+  const st = selected.value?.status?.value || selected.value?.status
+  return st === 'dalam_perjalanan' || st === 'selesai'
+})
 
 // Modal tambah armada
 const isAddVehicleOpen = ref(false)
@@ -61,6 +67,7 @@ async function open(manifest) {
   actionError.value = ''
   try {
     selected.value = await warehouseApi.manifest(manifest.id)
+    selectedDriverId.value = selected.value.driver_id || selected.value.driver?.id || resources.value.drivers?.[0]?.id || ''
   } catch (e) {
     actionError.value = e.message
   }
@@ -75,6 +82,27 @@ async function ready() {
     await load()
     selected.value = await warehouseApi.manifest(selected.value.id)
     notice.value = `Manifest ${selected.value.manifest_number} berhasil dikonfirmasi siap berangkat.`
+  } catch (e) {
+    actionError.value = e.message
+  } finally {
+    busy.value = false
+  }
+}
+
+async function dispatch() {
+  if (!selected.value) return
+  busy.value = true
+  actionError.value = ''
+  notice.value = ''
+  try {
+    const payload = {}
+    if (selectedDriverId.value) {
+      payload.driver_id = selectedDriverId.value
+    }
+    const res = await warehouseApi.dispatch(selected.value.id, payload)
+    await load()
+    selected.value = await warehouseApi.manifest(selected.value.id)
+    notice.value = res.message || `Manifest ${selected.value.manifest_number} berhasil diberangkatkan! Driver telah ditugaskan dan seluruh paket kini berstatus Dalam Pengiriman.`
   } catch (e) {
     actionError.value = e.message
   } finally {
@@ -311,16 +339,64 @@ onMounted(load)
 
           <p v-if="actionError" class="alert-error mt-4">{{ actionError }}</p>
 
-          <button
-            v-if="(selected.status?.value || selected.status) === 'draft'"
-            class="primary-btn mt-5 w-full justify-center flex items-center gap-2"
-            :disabled="busy"
-            @click="ready"
-          >
-            <Loader2 v-if="busy" :size="16" class="animate-spin" />
-            <ShieldCheck v-else :size="16" />
-            <span>{{ busy ? 'Memproses konfirmasi...' : 'Konfirmasi Armada Siap Berangkat' }}</span>
-          </button>
+          <!-- Penugasan Kurir / Driver -->
+          <div class="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-800">Tugaskan ke Kurir / Driver:</label>
+                <p class="text-[11px] text-slate-500">Pilih kurir yang akan membawa armada dan mengantarkan paket.</p>
+              </div>
+              <select
+                v-model="selectedDriverId"
+                :disabled="isDispatched || busy"
+                class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:outline-teal-600 max-w-[220px]"
+              >
+                <option v-for="d in resources.drivers || []" :key="d.id" :value="d.id">
+                  {{ d.name }} ({{ d.phone || 'Driver' }})
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Tombol Aksi Berangkatkan -->
+          <div v-if="(selected.status?.value || selected.status) === 'draft' || (selected.status?.value || selected.status) === 'siap_berangkat'">
+            <button
+              type="button"
+              class="primary-btn mt-4 w-full justify-center flex items-center gap-2 py-3 text-sm font-bold shadow-xs bg-teal-700 hover:bg-teal-800 text-white rounded-xl"
+              :disabled="busy || !(selected.items || []).length"
+              @click="dispatch"
+            >
+              <Loader2 v-if="busy" :size="18" class="animate-spin" />
+              <Truck v-else :size="18" />
+              <span>{{ busy ? 'Menugaskan & memberangkatkan kurir...' : 'Tugaskan Kurir & Berangkatkan Armada' }}</span>
+            </button>
+            <p class="mt-2 text-center text-[11px] text-slate-500">
+              Setelah tombol ditekan, status seluruh paket berubah menjadi <b>Dalam Pengiriman</b> dan kurir menerima daftar tugas serta peta rute di aplikasi mobile.
+            </p>
+          </div>
+
+          <!-- Status Dalam Perjalanan -->
+          <div v-else-if="(selected.status?.value || selected.status) === 'dalam_perjalanan'" class="mt-4 rounded-xl bg-blue-50 border border-blue-200 p-4 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 text-xs text-blue-900 font-semibold">
+              <Truck :size="18" class="text-blue-600 shrink-0" />
+              <span>Armada sedang dalam perjalanan pengantaran oleh <b>{{ selected.driver?.name }}</b>.</span>
+            </div>
+            <button
+              type="button"
+              @click="dispatch"
+              :disabled="busy"
+              class="text-xs font-bold text-blue-700 underline hover:text-blue-900 shrink-0"
+              title="Perbarui penugasan driver jika berganti kurir"
+            >
+              Update Driver
+            </button>
+          </div>
+
+          <!-- Status Selesai -->
+          <div v-else-if="(selected.status?.value || selected.status) === 'selesai'" class="mt-4 rounded-xl bg-emerald-50 border border-emerald-200 p-4 flex items-center gap-2.5 text-xs text-emerald-900 font-semibold">
+            <CheckCircle2 :size="18" class="text-emerald-600 shrink-0" />
+            <span>Seluruh paket pada manifest ini telah selesai diantarkan kepada pelanggan.</span>
+          </div>
         </template>
 
         <template v-else>

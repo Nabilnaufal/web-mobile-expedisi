@@ -120,6 +120,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/manifests/{manifest}/verify', [WarehouseController::class, 'verifyManifest']);
             Route::post('/manifests/{manifest}/load', [WarehouseController::class, 'loadManifest']);
             Route::post('/manifests/{manifest}/ready', [WarehouseController::class, 'readyManifest']);
+            Route::post('/manifests/{manifest}/dispatch', [WarehouseController::class, 'dispatchManifest']);
 
             Route::get('/scan-history', [WarehouseController::class, 'scanHistory']);
         });

@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\ManifestStatus;
 use App\Enums\ShipmentStatus;
+use App\Enums\VehicleStatus;
 use App\Models\DriverProfile;
 use App\Models\Manifest;
 use App\Models\Shipment;
@@ -167,6 +169,15 @@ class DriverController extends BaseApiController
 
         if ($validated['status'] === ShipmentStatus::DITERIMA->value && $manifestItem) {
             $manifestItem->update(['delivered_at' => now()]);
+
+            $manifest = $manifestItem->manifest;
+            if ($manifest) {
+                $undeliveredCount = $manifest->items()->whereNull('delivered_at')->count();
+                if ($undeliveredCount === 0) {
+                    $manifest->update(['status' => ManifestStatus::SELESAI]);
+                    $manifest->vehicle?->update(['status' => VehicleStatus::TERSEDIA]);
+                }
+            }
         }
 
         return $this->successResponse($updated, 'Status paket berhasil diperbarui');
