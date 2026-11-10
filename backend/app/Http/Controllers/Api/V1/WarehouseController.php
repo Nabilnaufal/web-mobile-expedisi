@@ -250,6 +250,14 @@ class WarehouseController extends BaseApiController
 
         if ($action === 'load_truck') {
             $curr = $shipment->current_status;
+
+            if ($curr === ShipmentStatus::DALAM_PENGIRIMAN) {
+                return $this->errorResponse("Paket {$cleanResi} saat ini sudah berstatus 'Dalam Pengiriman' bersama armada dan tidak dapat dimuat ulang ke truk.", [], 'ALREADY_IN_TRANSIT', 422);
+            }
+            if ($curr === ShipmentStatus::DITERIMA) {
+                return $this->errorResponse("Paket {$cleanResi} sudah sampai dan diterima di alamat penerima.", [], 'ALREADY_DELIVERED', 422);
+            }
+
             if ($curr === ShipmentStatus::MENUNGGU_PICKUP || $curr === ShipmentStatus::BERHASIL_PICKUP) {
                 $this->statusService->transition($shipment, ShipmentStatus::DITERIMA_DI_GUDANG, $user, ['note' => 'Auto-receive sebelum muat truk', 'source' => 'web_scan']);
                 $curr = ShipmentStatus::DITERIMA_DI_GUDANG;
@@ -267,18 +275,18 @@ class WarehouseController extends BaseApiController
                 $updated = $shipment->fresh();
             }
 
-            // Also attach/load to manifest if item exists or draft manifest exists
+            // Also attach/load to manifest if item exists or draft manifest exists (hanya draft atau siap_berangkat)
             $refreshedShipment = $updated->load(['manifestItems.manifest.vehicle', 'manifestItems.manifest.driver', 'destinationRegion']);
             $activeItem = $refreshedShipment->manifestItems
                 ->first(function ($item) {
                     $st = $item->manifest?->status?->value ?? $item->manifest?->status;
-                    return in_array($st, ['draft', 'siap_berangkat', 'dalam_perjalanan']);
+                    return in_array($st, ['draft', 'siap_berangkat']);
                 });
 
             if ($activeItem) {
                 $this->manifestService->loadItem($activeItem->manifest, $activeItem);
             } else {
-                // Auto-create manifest: cari atau buat manifest untuk koridor tujuan paket ini
+                // Auto-create manifest: cari atau buat manifest untuk koridor tujuan paket ini (hanya draft atau siap_berangkat)
                 $manifest = $this->autoAssignToManifest($refreshedShipment, $user);
                 if ($manifest) {
                     $updated->load(['manifestItems.manifest.vehicle', 'manifestItems.manifest.driver']);
@@ -290,7 +298,7 @@ class WarehouseController extends BaseApiController
             $assignedItem = $finalShipment->manifestItems
                 ->first(function ($item) {
                     $st = $item->manifest?->status?->value ?? $item->manifest?->status;
-                    return in_array($st, ['draft', 'siap_berangkat', 'dalam_perjalanan']);
+                    return in_array($st, ['draft', 'siap_berangkat']);
                 });
             if ($assignedItem && $assignedItem->manifest) {
                 $m = $assignedItem->manifest;
@@ -402,10 +410,9 @@ class WarehouseController extends BaseApiController
 
     public function manifests(Request $request): JsonResponse
     {
-        // Auto-heal: kaitkan paket yang berstatus dijadwalkan / dalam_pengiriman tapi belum masuk manifest
+        // Auto-heal: kaitkan paket yang berstatus dijadwalkan tapi belum masuk manifest
         $orphaned = Shipment::whereIn('current_status', [
                 ShipmentStatus::DIJADWALKAN,
-                ShipmentStatus::DALAM_PENGIRIMAN,
             ])
             ->whereDoesntHave('manifestItems')
             ->get();
@@ -596,23 +603,33 @@ class WarehouseController extends BaseApiController
     /**
      * Auto-assign paket ke manifest yang sesuai.
      * 1. Cari manifest aktif/draft yang cocok dengan koridor tujuan paket
-     * 2. Jika tidak ada, buat manifest baru secara otomatis dan tandai dalam perjalanan
+     *    dan HANYA berstatus draft atau siap_berangkat (TIDAK BOLEH dalam_perjalanan)
+     * 2. Jika tidak ada atau kapasitas truk penuh, buat manifest baru secara otomatis
      */
     private function autoAssignToManifest(Shipment $shipment, User $actor): ?Manifest
     {
         $shipment->loadMissing('destinationRegion');
         $corridor = $this->routePlanningService->corridor($shipment->destinationRegion);
 
-        // 1. Cari manifest aktif/draft yang sudah ada dan cocok dengan koridor
+        // 1. Cari manifest aktif/draft yang sudah ada dan cocok dengan koridor (hanya draft atau siap_berangkat)
         $existingManifest = Manifest::with(['vehicle', 'driver'])
             ->whereIn('status', [
                 ManifestStatus::DRAFT,
                 ManifestStatus::SIAP_BERANGKAT,
-                ManifestStatus::DALAM_PERJALANAN,
             ])
             ->where('destination_zone', $corridor)
             ->latest()
             ->first();
+
+        // Pastikan truk belum overcapacity
+        if ($existingManifest && $existingManifest->vehicle) {
+            $newWeight = (float) $existingManifest->total_weight + (float) $shipment->weight;
+            $maxWeight = (float) $existingManifest->vehicle->max_weight;
+            if ($maxWeight > 0 && $newWeight > $maxWeight) {
+                // Kapasitas truk penuh, cari atau buat armada/manifest baru
+                $existingManifest = null;
+            }
+        }
 
         if ($existingManifest) {
             $alreadyAdded = ManifestItem::where('manifest_id', $existingManifest->id)
@@ -644,16 +661,27 @@ class WarehouseController extends BaseApiController
             return $existingManifest->fresh(['vehicle', 'driver', 'items.shipment']);
         }
 
-        // 2. Tidak ada manifest yang cocok — buat baru
+        // 2. Tidak ada manifest yang cocok atau kapasitas penuh — cari kendaraan & buat manifest baru
+        // Prioritas 1: Kendaraan TERSEDIA yang belum memiliki manifest aktif (draft/siap_berangkat/dalam_perjalanan)
         $vehicle = Vehicle::query()
             ->where('status', VehicleStatus::TERSEDIA)
             ->whereDoesntHave('manifests', fn ($q) => $q->whereIn('status', ['draft', 'siap_berangkat', 'dalam_perjalanan']))
             ->orderBy('max_weight', 'desc')
             ->first();
 
+        // Prioritas 2: Kendaraan TERSEDIA yang tidak sedang dalam perjalanan
         if (!$vehicle) {
             $vehicle = Vehicle::query()
                 ->where('status', VehicleStatus::TERSEDIA)
+                ->whereDoesntHave('manifests', fn ($q) => $q->where('status', 'dalam_perjalanan'))
+                ->orderBy('max_weight', 'desc')
+                ->first();
+        }
+
+        // Prioritas 3: Kendaraan apapun yang tidak sedang dalam perjalanan
+        if (!$vehicle) {
+            $vehicle = Vehicle::query()
+                ->whereDoesntHave('manifests', fn ($q) => $q->where('status', 'dalam_perjalanan'))
                 ->orderBy('max_weight', 'desc')
                 ->first();
         }
@@ -666,12 +694,19 @@ class WarehouseController extends BaseApiController
             return null;
         }
 
-        // Cari driver aktif
+        // Cari driver aktif yang tidak sedang dalam perjalanan
         $driver = $vehicle->currentDriver;
         if (!$driver || !$driver->is_active || $driver->role !== UserRole::DRIVER->value) {
             $driver = User::where('role', UserRole::DRIVER->value)
                 ->where('is_active', true)
                 ->whereDoesntHave('manifestsAsDriver', fn ($q) => $q->whereIn('status', ['draft', 'siap_berangkat', 'dalam_perjalanan']))
+                ->first();
+        }
+
+        if (!$driver) {
+            $driver = User::where('role', UserRole::DRIVER->value)
+                ->where('is_active', true)
+                ->whereDoesntHave('manifestsAsDriver', fn ($q) => $q->where('status', 'dalam_perjalanan'))
                 ->first();
         }
 

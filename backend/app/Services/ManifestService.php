@@ -62,6 +62,13 @@ class ManifestService
     public function addItem(Manifest $manifest, Shipment $shipment, User $actor, ?int $priorityOrder = null): ManifestItem
     {
         return DB::transaction(function () use ($manifest, $shipment, $actor, $priorityOrder) {
+            $manifestStatus = $manifest->status?->value ?? $manifest->status;
+            if (!in_array($manifestStatus, [ManifestStatus::DRAFT->value, ManifestStatus::SIAP_BERANGKAT->value, 'draft', 'siap_berangkat'])) {
+                throw new InvalidArgumentException(
+                    "Tidak dapat menambahkan paket ke manifest berstatus '{$manifestStatus}'. Hanya manifest 'draft' atau 'siap_berangkat' yang dapat menerima muatan."
+                );
+            }
+
             $vehicle = $manifest->vehicle;
             $shipment->loadMissing('destinationRegion');
 
