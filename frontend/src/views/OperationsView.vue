@@ -20,6 +20,7 @@ import {
   Sparkles,
   Truck,
   Unlock,
+  Upload,
   UserCheck,
   UserPlus,
   UserX,
@@ -57,6 +58,9 @@ const createUserError = ref('')
 const isCameraOpen = ref(false)
 const cameraLoading = ref(false)
 const cameraError = ref('')
+const availableCameras = ref([])
+const selectedCameraId = ref('')
+const fileInput = ref(null)
 let html5QrScanner = null
 
 const activeShipment = ref(null)
@@ -103,6 +107,21 @@ function playBeep() {
   } catch (_) {}
 }
 
+async function loadCameras() {
+  try {
+    const { Html5Qrcode } = await import('html5-qrcode')
+    const devices = await Html5Qrcode.getCameras()
+    if (devices && devices.length) {
+      availableCameras.value = devices
+      if (!selectedCameraId.value) {
+        // Cari kamera belakang jika ada, jika tidak pakai kamera pertama
+        const backCam = devices.find(d => /back|rear|environment/i.test(d.label))
+        selectedCameraId.value = backCam ? backCam.id : devices[0].id
+      }
+    }
+  } catch (_) {}
+}
+
 async function startCamera() {
   cameraError.value = ''
   isCameraOpen.value = true
@@ -112,26 +131,42 @@ async function startCamera() {
   try {
     const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode')
 
+    await loadCameras()
+
     if (!html5QrScanner) {
       html5QrScanner = new Html5Qrcode('camera-stream-box', {
         formatsToSupport: [
+          Html5QrcodeSupportedFormats.QR_CODE,
           Html5QrcodeSupportedFormats.CODE_128,
           Html5QrcodeSupportedFormats.CODE_39,
-          Html5QrcodeSupportedFormats.QR_CODE,
           Html5QrcodeSupportedFormats.EAN_13,
           Html5QrcodeSupportedFormats.UPC_A,
+          Html5QrcodeSupportedFormats.ITF,
+          Html5QrcodeSupportedFormats.CODABAR,
         ],
         verbose: false,
+        experimentalFeatures: {
+          useBarCodeDetectorIfSupported: true,
+        },
       })
     }
 
+    const cameraConstraint = selectedCameraId.value
+      ? { deviceId: { exact: selectedCameraId.value } }
+      : { facingMode: 'environment' }
+
     await html5QrScanner.start(
-      { facingMode: 'environment' },
+      cameraConstraint,
       {
-        fps: 10,
+        fps: 15,
+        videoConstraints: {
+          width: { min: 640, ideal: 1280, max: 1920 },
+          height: { min: 480, ideal: 720, max: 1080 },
+          ...(selectedCameraId.value ? { deviceId: { exact: selectedCameraId.value } } : {}),
+        },
         qrbox: (viewfinderWidth, viewfinderHeight) => ({
-          width: Math.floor(Math.min(viewfinderWidth * 0.85, 360)),
-          height: Math.floor(Math.min(viewfinderHeight * 0.65, 220)),
+          width: Math.floor(Math.min(viewfinderWidth * 0.9, 460)),
+          height: Math.floor(Math.min(viewfinderHeight * 0.7, 260)),
         }),
       },
       async (decodedText) => {
@@ -154,6 +189,77 @@ async function startCamera() {
     cameraError.value = 'Gagal mengakses kamera: ' + (err.message || 'Pastikan izin kamera diaktifkan.')
   } finally {
     cameraLoading.value = false
+  }
+}
+
+async function switchCamera(deviceId) {
+  selectedCameraId.value = deviceId
+  if (isCameraOpen.value) {
+    await stopCamera()
+    await startCamera()
+  }
+}
+
+function triggerFileUpload() {
+  if (fileInput.value) {
+    fileInput.value.click()
+  }
+}
+
+async function handleFileUpload(event) {
+  const file = event.target.files?.[0]
+  if (!file) return
+
+  lookupLoading.value = true
+  actionBusy.value = true
+  error.value = ''
+  notice.value = ''
+
+  let tempContainer = null
+  let fileScanner = null
+
+  try {
+    const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode')
+
+    tempContainer = document.createElement('div')
+    tempContainer.id = 'temp-scanner-' + Date.now()
+    tempContainer.style.display = 'none'
+    document.body.appendChild(tempContainer)
+
+    fileScanner = new Html5Qrcode(tempContainer.id, {
+      formatsToSupport: [
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.UPC_A,
+      ],
+      verbose: false,
+      experimentalFeatures: {
+        useBarCodeDetectorIfSupported: true,
+      },
+    })
+
+    const decodedText = await fileScanner.scanFile(file, false)
+    if (decodedText) {
+      playBeep()
+      scanValue.value = decodedText.trim()
+      await handleScanOrSubmit()
+    } else {
+      error.value = 'Tidak ada barcode atau QR code yang terdeteksi dari file gambar ini.'
+    }
+  } catch (err) {
+    error.value = 'Gagal memindai gambar: ' + (err?.message || 'Barcode tidak terbaca. Pastikan gambar cukup terang dan tajam.')
+  } finally {
+    if (fileScanner) {
+      try { await fileScanner.clear() } catch (_) {}
+    }
+    if (tempContainer && tempContainer.parentNode) {
+      tempContainer.parentNode.removeChild(tempContainer)
+    }
+    lookupLoading.value = false
+    actionBusy.value = false
+    event.target.value = ''
   }
 }
 
@@ -306,34 +412,68 @@ onBeforeUnmount(stopCamera)
       <section class="mt-8 grid gap-6 xl:grid-cols-[1.1fr_.9fr]">
         <!-- Scanner & Search Box -->
         <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          <div class="flex items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <span class="grid size-11 place-items-center rounded-xl bg-teal-50 text-teal-700">
                 <Barcode :size="22" />
               </span>
               <div>
                 <h2 class="font-bold text-slate-900">Scan Barcode / Resi Otomatis</h2>
-                <p class="text-xs text-slate-500">Scan via kamera laptop/perangkat atau input manual.</p>
+                <p class="text-xs text-slate-500">Scan via kamera web, upload foto resi, atau input manual.</p>
               </div>
             </div>
 
-            <!-- Toggle Camera Button -->
-            <button
-              type="button"
-              @click="isCameraOpen ? stopCamera() : startCamera()"
-              class="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition"
-              :class="isCameraOpen
-                ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                : 'border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100'"
-            >
-              <CameraOff v-if="isCameraOpen" :size="15" />
-              <Camera v-else :size="15" />
-              <span>{{ isCameraOpen ? 'Tutup Kamera' : 'Buka Kamera' }}</span>
-            </button>
+            <!-- Action buttons: Upload File & Camera Toggle -->
+            <div class="flex items-center gap-2">
+              <input
+                ref="fileInput"
+                type="file"
+                accept="image/*"
+                class="hidden"
+                @change="handleFileUpload"
+              />
+              <button
+                type="button"
+                @click="triggerFileUpload"
+                :disabled="lookupLoading || actionBusy"
+                class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-2xs"
+                title="Unggah foto atau screenshot barcode / QR code"
+              >
+                <Upload :size="15" />
+                <span>Upload Foto/File</span>
+              </button>
+
+              <button
+                type="button"
+                @click="isCameraOpen ? stopCamera() : startCamera()"
+                class="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition"
+                :class="isCameraOpen
+                  ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                  : 'border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100'"
+              >
+                <CameraOff v-if="isCameraOpen" :size="15" />
+                <Camera v-else :size="15" />
+                <span>{{ isCameraOpen ? 'Tutup Kamera' : 'Buka Kamera' }}</span>
+              </button>
+            </div>
           </div>
 
           <!-- Camera Stream Viewport -->
-          <div v-if="isCameraOpen" class="mt-5">
+          <div v-if="isCameraOpen" class="mt-5 space-y-3">
+            <!-- Camera Selector Dropdown (if multiple cameras detected) -->
+            <div v-if="availableCameras.length > 1" class="flex items-center justify-between gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 text-xs">
+              <span class="font-medium text-slate-600">Pilih Kamera:</span>
+              <select
+                :value="selectedCameraId"
+                @change="switchCamera($event.target.value)"
+                class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 focus:outline-teal-500 max-w-[260px] truncate"
+              >
+                <option v-for="cam in availableCameras" :key="cam.id" :value="cam.id">
+                  {{ cam.label || 'Kamera ' + cam.id.slice(0, 8) }}
+                </option>
+              </select>
+            </div>
+
             <div class="relative overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
               <div id="camera-stream-box" class="min-h-64 w-full"></div>
 
@@ -345,12 +485,12 @@ onBeforeUnmount(stopCamera)
               <!-- Reticle overlay hint -->
               <div class="pointer-events-none absolute bottom-3 inset-x-0 text-center">
                 <span class="rounded-full bg-slate-900/80 px-3.5 py-1 text-xs font-medium text-slate-200 backdrop-blur-xs">
-                  Arahkan barcode resi ke dalam area kamera
+                  Arahkan barcode atau QR code resi ke dalam area kamera
                 </span>
               </div>
             </div>
 
-            <div v-if="cameraError" class="mt-2 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">
+            <div v-if="cameraError" class="rounded-xl bg-rose-50 p-3 text-xs text-rose-700">
               {{ cameraError }}
               <button @click="startCamera" class="ml-2 font-bold underline">Coba lagi</button>
             </div>

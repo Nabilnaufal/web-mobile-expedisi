@@ -43,10 +43,32 @@ async function startScanner() {
   notice.value = ''
   try {
     const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode')
-    scanner = new Html5Qrcode('driver-barcode-reader', { formatsToSupport: [Html5QrcodeSupportedFormats.CODE_128] })
+    scanner = new Html5Qrcode('driver-barcode-reader', {
+      formatsToSupport: [
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.EAN_13,
+      ],
+      verbose: false,
+      experimentalFeatures: {
+        useBarCodeDetectorIfSupported: true,
+      },
+    })
     await scanner.start(
       { facingMode: 'environment' },
-      { fps: 10, qrbox: { width: 300, height: 120 }, aspectRatio: 1.777 },
+      {
+        fps: 15,
+        videoConstraints: {
+          width: { min: 640, ideal: 1280, max: 1920 },
+          height: { min: 480, ideal: 720, max: 1080 },
+          facingMode: 'environment',
+        },
+        qrbox: (w, h) => ({
+          width: Math.floor(Math.min(w * 0.9, 450)),
+          height: Math.floor(Math.min(h * 0.7, 260)),
+        }),
+      },
       async (decodedText) => {
         await stopScanner()
         trackingNumber.value = decodedText.trim()

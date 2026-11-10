@@ -1,7 +1,8 @@
 <script setup>
 import { nextTick, onMounted, ref } from 'vue'
-import { ArrowLeft, CheckCircle2, Printer } from '@lucide/vue'
+import { ArrowLeft, CheckCircle2, Printer, QrCode } from '@lucide/vue'
 import JsBarcode from 'jsbarcode'
+import * as ZXing from 'html5-qrcode/third_party/zxing-js.umd.js'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '../components/AppShell.vue'
 import { supplierApi } from '../api/client'
@@ -13,6 +14,7 @@ const shipment = ref(null)
 const loading = ref(true)
 const error = ref('')
 const barcodeElement = ref(null)
+const qrElement = ref(null)
 
 function formatDate(value) {
   if (!value) return '—'
@@ -27,9 +29,35 @@ function printLabel() {
   window.print()
 }
 
-function renderBarcode() {
-  if (!barcodeElement.value || !shipment.value?.tracking_number) return
-  JsBarcode(barcodeElement.value, shipment.value.tracking_number, { format: 'CODE128', displayValue: false, height: 48, width: 1.4, margin: 0 })
+function renderBarcodeAndQr() {
+  if (!shipment.value?.tracking_number) return
+
+  // Render 1D Code 128 Barcode
+  if (barcodeElement.value) {
+    JsBarcode(barcodeElement.value, shipment.value.tracking_number, {
+      format: 'CODE128',
+      displayValue: false,
+      height: 56,
+      width: 1.8,
+      margin: 4,
+    })
+  }
+
+  // Render 2D QR Code
+  if (qrElement.value) {
+    try {
+      const WriterClass = ZXing.BrowserQRCodeSvgWriter || ZXing.default?.BrowserQRCodeSvgWriter
+      if (WriterClass) {
+        const qrWriter = new WriterClass()
+        const svg = qrWriter.write(shipment.value.tracking_number, 84, 84)
+        svg.setAttribute('style', 'width: 100%; height: 100%; display: block;')
+        qrElement.value.innerHTML = ''
+        qrElement.value.appendChild(svg)
+      }
+    } catch (e) {
+      console.warn('QR code render error:', e)
+    }
+  }
 }
 
 async function load() {
@@ -40,7 +68,7 @@ async function load() {
   } finally {
     loading.value = false
     await nextTick()
-    renderBarcode()
+    renderBarcodeAndQr()
   }
 }
 
@@ -64,9 +92,20 @@ onMounted(load)
       </header>
 
       <section class="border-b border-slate-300 p-5">
-        <div class="flex items-start justify-between gap-3"><div><small class="block text-[10px] font-bold uppercase text-slate-500">Nomor resi</small><h1 class="mt-1 text-xl font-extrabold tracking-wide">{{ shipment.tracking_number }}</h1></div></div>
-        <svg ref="barcodeElement" class="mt-4 h-12 w-full" aria-label="Barcode resi" />
-        <p class="mt-2 text-center font-mono text-[10px] tracking-[.22em]">{{ shipment.tracking_number }}</p>
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <small class="block text-[10px] font-bold uppercase text-slate-500">Nomor resi</small>
+            <h1 class="mt-1 text-xl font-extrabold tracking-wide font-mono">{{ shipment.tracking_number }}</h1>
+          </div>
+          <!-- QR Code Container for fast multi-angle webcam & mobile scan -->
+          <div
+            ref="qrElement"
+            class="size-20 shrink-0 overflow-hidden rounded-lg border border-slate-300 bg-white p-1 shadow-xs"
+            title="Scan QR Code / Barcode Resi"
+          />
+        </div>
+        <svg ref="barcodeElement" class="mt-4 h-14 w-full" aria-label="Barcode resi" />
+        <p class="mt-2 text-center font-mono text-[11px] font-semibold tracking-[.22em] text-slate-700">{{ shipment.tracking_number }}</p>
       </section>
 
       <section class="grid grid-cols-2 border-b border-slate-300 text-xs">
@@ -84,7 +123,10 @@ onMounted(load)
         <div class="flex items-center justify-between text-xs"><span class="text-slate-500">Nama barang</span><b>{{ shipment.item_name || 'Paket' }}</b></div>
         <div class="mt-2 flex items-center justify-between text-xs"><span class="text-slate-500">Tarif pengiriman</span><b>{{ formatCurrency(shipment.shipping_cost) }}</b></div>
         <div class="mt-2 flex items-center justify-between text-xs"><span class="text-slate-500">Dibuat</span><b>{{ formatDate(shipment.requested_at) }}</b></div>
-        <div class="mt-5 flex items-center gap-2 rounded-lg bg-blue-50 p-3 text-[10px] leading-4 text-blue-800"><CheckCircle2 :size="15" class="shrink-0" /> Tempelkan label ini pada paket dan pastikan barcode mudah dipindai.</div>
+        <div class="mt-5 flex items-center gap-2 rounded-lg bg-teal-50 p-3 text-[10px] leading-4 text-teal-800">
+          <CheckCircle2 :size="15" class="shrink-0 text-teal-600" />
+          <span>Tempelkan label ini pada paket. Barcode & QR Code dapat dipindai langsung dengan kamera scanner gudang atau kurir.</span>
+        </div>
       </section>
     </article>
   </AppShell>
