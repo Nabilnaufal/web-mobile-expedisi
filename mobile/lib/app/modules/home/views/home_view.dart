@@ -373,112 +373,342 @@ class HomeView extends GetView<HomeController> {
     final authCtrl = Get.find<AuthController>();
 
     return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Text(
-            'Profil Kurir',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-          ),
-          const SizedBox(height: 20),
-
-          // User Card
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+      child: RefreshIndicator(
+        onRefresh: controller.loadDashboardData,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            const Text(
+              'Profil Kurir',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
             ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 28,
-                  backgroundColor: const Color(0xFF0F172A),
-                  child: Obx(
-                    () => Text(
-                      controller.currentUser.value?.name.isNotEmpty == true
-                          ? controller.currentUser.value!.name[0].toUpperCase()
-                          : 'D',
-                      style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+            const SizedBox(height: 18),
+
+            // 1. Identity Card (Read-Only)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.03),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 32,
+                    backgroundColor: const Color(0xFF0F172A),
+                    child: Obx(
+                      () => Text(
+                        controller.currentUser.value?.name.isNotEmpty == true
+                            ? controller.currentUser.value!.name[0].toUpperCase()
+                            : 'K',
+                        style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800),
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Obx(
+                          () => Text(
+                            controller.currentUser.value?.name ?? 'Kurir Logistik',
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Obx(
+                          () => Text(
+                            controller.currentUser.value?.email ?? '-',
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFCCFBF1),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  CircleAvatar(radius: 3, backgroundColor: Color(0xFF0F766E)),
+                                  SizedBox(width: 5),
+                                  Text(
+                                    'Driver Lapangan',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF0F766E)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+
+            // 2. Ringkasan Tugas Hari Ini (Read-Only)
+            const Text(
+              'Ringkasan Tugas Hari Ini',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _buildProfileStatItem('Manifest', '${controller.activeManifests.length}', LucideIcons.clipboardList, const Color(0xFF0D9488)),
+                  _buildProfileDivider(),
+                  _buildProfileStatItem('Pickup', '${controller.pendingPickupCount}', LucideIcons.packagePlus, const Color(0xFFD97706)),
+                  _buildProfileDivider(),
+                  _buildProfileStatItem('Diantar', '${controller.inTransitCount}', LucideIcons.truck, const Color(0xFF2563EB)),
+                  _buildProfileDivider(),
+                  _buildProfileStatItem('Selesai', '${controller.deliveredCount}', LucideIcons.checkCheck, const Color(0xFF16A34A)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+
+            // 3. Detail Informasi Kurir & Kendaraan (Read-Only)
+            const Text(
+              'Informasi Penugasan & Hub',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Obx(() {
+                final user = controller.currentUser.value;
+                final manifests = controller.activeManifests;
+                final vehiclePlate = manifests.isNotEmpty ? (manifests.first.vehiclePlate ?? 'BK 8101 AB') : '-';
+                final vehicleType = manifests.isNotEmpty ? (manifests.first.vehicleType ?? 'Blind Van') : '-';
+
+                return Column(
+                  children: [
+                    _buildReadOnlyTile(
+                      icon: LucideIcons.phone,
+                      title: 'Nomor Telepon',
+                      value: user?.phone ?? '08136003001',
+                    ),
+                    const Divider(height: 1, indent: 52),
+                    _buildReadOnlyTile(
+                      icon: LucideIcons.warehouse,
+                      title: 'Hub Induk Operasional',
+                      value: 'DC MMTC Medan Estate',
+                    ),
+                    const Divider(height: 1, indent: 52),
+                    _buildReadOnlyTile(
+                      icon: LucideIcons.mapPin,
+                      title: 'Zona Layanan Pengiriman',
+                      value: 'Medan Kota (Sumatera Utara)',
+                    ),
+                    const Divider(height: 1, indent: 52),
+                    _buildReadOnlyTile(
+                      icon: LucideIcons.truck,
+                      title: 'Kendaraan Ditugaskan',
+                      value: '$vehiclePlate ($vehicleType)',
+                    ),
+                    const Divider(height: 1, indent: 52),
+                    _buildReadOnlyTile(
+                      icon: LucideIcons.shieldCheck,
+                      title: 'Status Akun Kurir',
+                      value: 'Aktif / Terverifikasi',
+                      valueColor: const Color(0xFF047857),
+                    ),
+                  ],
+                );
+              }),
+            ),
+            const SizedBox(height: 22),
+
+            // 4. Informasi Sistem Aplikasi
+            const Text(
+              'Sistem Aplikasi',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: const Column(
+                children: [
+                  _ReadOnlyStaticTile(
+                    icon: LucideIcons.package,
+                    title: 'Aplikasi',
+                    value: 'PT. Antar Barang Mobile Kurir',
+                  ),
+                  Divider(height: 1, indent: 52),
+                  _ReadOnlyStaticTile(
+                    icon: LucideIcons.info,
+                    title: 'Versi Build',
+                    value: 'v1.0.0 (Release Build)',
+                  ),
+                  Divider(height: 1, indent: 52),
+                  _ReadOnlyStaticTile(
+                    icon: LucideIcons.server,
+                    title: 'Routing Engine',
+                    value: 'OSRM Driving Real-Road API',
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 28),
+
+            // 5. Logout Button (Hanya tombol keluar akun)
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFFE11D48),
+                  side: const BorderSide(color: Color(0xFFFDA4AF)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  backgroundColor: Colors.white,
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Obx(
-                        () => Text(
-                          controller.currentUser.value?.name ?? 'Kurir',
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Obx(
-                        () => Text(
-                          controller.currentUser.value?.email ?? '-',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFCCFBF1),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: const Text(
-                          'Driver / Kurir Lapangan',
-                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF0F766E)),
-                        ),
-                      ),
-                    ],
+                onPressed: authCtrl.logout,
+                icon: const Icon(LucideIcons.logOut, size: 18),
+                label: const Text(
+                  'Keluar Akun Kurir',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+            const SizedBox(height: 30),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProfileDivider() {
+    return Container(
+      width: 1,
+      height: 32,
+      color: const Color(0xFFE2E8F0),
+    );
+  }
+
+  Widget _buildProfileStatItem(String label, String value, IconData icon, Color color) {
+    return Column(
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(height: 6),
+        Text(
+          value,
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: color),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildReadOnlyTile({
+    required IconData icon,
+    required String title,
+    required String value,
+    Color? valueColor,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: const Color(0xFF64748B)),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8), fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: valueColor ?? const Color(0xFF0F172A),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+}
 
-          // Menu Section
-          const Text(
-            'Informasi Aplikasi',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
-          ),
-          const SizedBox(height: 10),
+class _ReadOnlyStaticTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String value;
 
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
-            child: const ListTile(
-              leading: Icon(LucideIcons.info, color: Color(0xFF0F172A), size: 18),
-              title: Text('Tentang Aplikasi', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              subtitle: Text('PT. Antar Barang Mobile v1.0.0 (GetX)', style: TextStyle(fontSize: 11)),
-            ),
-          ),
-          const SizedBox(height: 24),
+  const _ReadOnlyStaticTile({
+    required this.icon,
+    required this.title,
+    required this.value,
+  });
 
-          // Logout Button
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFE11D48),
-                side: const BorderSide(color: Color(0xFFFDA4AF)),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              onPressed: authCtrl.logout,
-              icon: const Icon(LucideIcons.logOut, size: 18),
-              label: const Text(
-                'Keluar Akun Kurir',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-              ),
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: const Color(0xFF64748B)),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8), fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

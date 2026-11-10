@@ -50,6 +50,13 @@ class ShipmentModel {
     return null;
   }
 
+  static int _parseInt(dynamic val, [int defaultVal = 0]) {
+    if (val == null) return defaultVal;
+    if (val is num) return val.toInt();
+    if (val is String) return int.tryParse(val) ?? (double.tryParse(val)?.toInt() ?? defaultVal);
+    return defaultVal;
+  }
+
   factory ShipmentModel.fromJson(Map<String, dynamic> json) {
     String? destName;
     if (json['destination_region'] != null && json['destination_region'] is Map) {
@@ -59,26 +66,26 @@ class ShipmentModel {
 
     String? sName;
     if (json['service'] != null && json['service'] is Map) {
-      sName = json['service']['name'] as String?;
+      sName = json['service']['name']?.toString();
     }
 
     return ShipmentModel(
-      id: json['id'] as int? ?? 0,
-      trackingNumber: json['tracking_number'] as String? ?? '',
-      currentStatus: json['current_status'] as String? ?? 'menunggu_pickup',
-      itemName: json['item_name'] as String? ?? 'Barang',
-      quantity: (json['quantity'] as num?)?.toInt() ?? 1,
+      id: _parseInt(json['id']),
+      trackingNumber: json['tracking_number']?.toString() ?? '',
+      currentStatus: json['current_status']?.toString() ?? 'menunggu_pickup',
+      itemName: json['item_name']?.toString() ?? 'Barang',
+      quantity: _parseInt(json['quantity'], 1),
       weight: _parseDouble(json['weight']) ?? 1.0,
       shippingCost: _parseDouble(json['shipping_cost']) ?? 0.0,
-      tariffSource: json['tariff_source'] as String?,
-      senderName: json['sender_name'] as String?,
-      senderPhone: json['sender_phone'] as String?,
-      pickupAddress: json['pickup_address'] as String?,
+      tariffSource: json['tariff_source']?.toString(),
+      senderName: json['sender_name']?.toString(),
+      senderPhone: json['sender_phone']?.toString(),
+      pickupAddress: json['pickup_address']?.toString(),
       pickupLatitude: _parseDouble(json['pickup_latitude']),
       pickupLongitude: _parseDouble(json['pickup_longitude']),
-      recipientName: json['recipient_name'] as String?,
-      recipientPhone: json['recipient_phone'] as String?,
-      deliveryAddress: json['delivery_address'] as String?,
+      recipientName: json['recipient_name']?.toString(),
+      recipientPhone: json['recipient_phone']?.toString(),
+      deliveryAddress: json['delivery_address']?.toString(),
       deliveryLatitude: _parseDouble(json['delivery_latitude']),
       deliveryLongitude: _parseDouble(json['delivery_longitude']),
       serviceName: sName,

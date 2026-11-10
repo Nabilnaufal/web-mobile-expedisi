@@ -1,9 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'app/data/providers/api_provider.dart';
 import 'app/routes/app_pages.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Cek sesi login awal secara aman sebelum route pertama dijalankan
+  final apiProvider = ApiProvider();
+  final token = await apiProvider.getToken();
+  final user = await apiProvider.getSavedUser();
+
+  final initialRoute = (token != null && user != null && user.role == 'driver')
+      ? Routes.HOME
+      : Routes.LOGIN;
 
   runApp(
     GetMaterialApp(
@@ -24,7 +34,7 @@ void main() {
           elevation: 0,
         ),
       ),
-      initialRoute: AppPages.INITIAL,
+      initialRoute: initialRoute,
       getPages: AppPages.routes,
     ),
   );

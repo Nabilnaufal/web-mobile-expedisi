@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../../core/utils/snackbar_helper.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/providers/api_provider.dart';
 import '../../../routes/app_pages.dart';
@@ -17,16 +18,15 @@ class AuthController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    checkExistingSession();
+    // Jangan panggil checkExistingSession() dengan offAllNamed di sini
+    // karena bisa terpanggil berulang saat lazyPut di-trigger dari tab Profil!
+    _loadSavedUserData();
   }
 
-  Future<void> checkExistingSession() async {
-    final token = await apiProvider.getToken();
+  Future<void> _loadSavedUserData() async {
     final user = await apiProvider.getSavedUser();
-
-    if (token != null && user != null && user.role == 'driver') {
+    if (user != null) {
       currentUser.value = user;
-      Get.offAllNamed(Routes.HOME);
     }
   }
 
@@ -35,12 +35,9 @@ class AuthController extends GetxController {
     final password = passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
-      Get.snackbar(
-        'Perhatian',
-        'Email dan password harus diisi.',
-        backgroundColor: Colors.amber.shade100,
-        colorText: Colors.amber.shade900,
-        snackPosition: SnackPosition.BOTTOM,
+      AppSnackbar.warning(
+        title: 'Perhatian',
+        message: 'Email dan password harus diisi.',
       );
       return;
     }
@@ -50,23 +47,16 @@ class AuthController extends GetxController {
       final result = await apiProvider.login(email, password);
       currentUser.value = result['user'] as UserModel;
 
-      Get.snackbar(
-        'Login Berhasil',
-        'Selamat datang, ${currentUser.value?.name}',
-        backgroundColor: Colors.teal.shade100,
-        colorText: Colors.teal.shade900,
-        snackPosition: SnackPosition.BOTTOM,
+      AppSnackbar.success(
+        title: 'Login Berhasil',
+        message: 'Selamat datang, ${currentUser.value?.name}',
       );
 
       Get.offAllNamed(Routes.HOME);
     } catch (e) {
-      Get.snackbar(
-        'Gagal Masuk',
-        e.toString().replaceAll('Exception: ', ''),
-        backgroundColor: Colors.red.shade100,
-        colorText: Colors.red.shade900,
-        snackPosition: SnackPosition.BOTTOM,
-        duration: const Duration(seconds: 4),
+      AppSnackbar.error(
+        title: 'Gagal Masuk',
+        message: e.toString(),
       );
     } finally {
       isLoading.value = false;

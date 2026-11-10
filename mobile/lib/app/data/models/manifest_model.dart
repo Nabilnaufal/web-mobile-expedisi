@@ -27,6 +27,20 @@ class ManifestModel {
     required this.shipments,
   });
 
+  static double _parseDouble(dynamic val, [double defaultVal = 0.0]) {
+    if (val == null) return defaultVal;
+    if (val is num) return val.toDouble();
+    if (val is String) return double.tryParse(val) ?? defaultVal;
+    return defaultVal;
+  }
+
+  static int _parseInt(dynamic val, [int defaultVal = 0]) {
+    if (val == null) return defaultVal;
+    if (val is num) return val.toInt();
+    if (val is String) return int.tryParse(val) ?? (double.tryParse(val)?.toInt() ?? defaultVal);
+    return defaultVal;
+  }
+
   factory ManifestModel.fromJson(Map<String, dynamic> json) {
     String? vCode;
     String? vPlate;
@@ -34,9 +48,9 @@ class ManifestModel {
 
     if (json['vehicle'] != null && json['vehicle'] is Map) {
       final v = json['vehicle'];
-      vCode = v['code'] as String?;
-      vPlate = v['plate_number'] as String?;
-      vType = v['vehicle_type'] as String?;
+      vCode = v['code']?.toString();
+      vPlate = v['plate_number']?.toString();
+      vType = v['vehicle_type']?.toString();
     }
 
     final List<ShipmentModel> parsedShipments = [];
@@ -51,13 +65,13 @@ class ManifestModel {
     }
 
     return ManifestModel(
-      id: json['id'] as int? ?? 0,
-      manifestNumber: json['manifest_number'] as String? ?? '',
-      status: json['status'] as String? ?? 'siap_berangkat',
-      destinationZone: json['destination_zone'] as String?,
-      totalWeight: (json['total_weight'] as num?)?.toDouble() ?? 0.0,
-      totalVolume: (json['total_volume'] as num?)?.toDouble() ?? 0.0,
-      packageCount: (json['package_count'] as num?)?.toInt() ?? parsedShipments.length,
+      id: _parseInt(json['id']),
+      manifestNumber: json['manifest_number']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'siap_berangkat',
+      destinationZone: json['destination_zone']?.toString(),
+      totalWeight: _parseDouble(json['total_weight']),
+      totalVolume: _parseDouble(json['total_volume']),
+      packageCount: _parseInt(json['package_count'], parsedShipments.length),
       vehicleCode: vCode,
       vehiclePlate: vPlate,
       vehicleType: vType,

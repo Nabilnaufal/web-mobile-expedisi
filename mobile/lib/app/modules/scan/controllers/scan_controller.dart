@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import '../../../core/utils/snackbar_helper.dart';
 import '../../../data/models/shipment_model.dart';
 import '../../../data/providers/api_provider.dart';
+import '../../routing/controllers/routing_controller.dart';
 
 class ScanController extends GetxController {
   final ApiProvider apiProvider = ApiProvider();
@@ -57,12 +59,9 @@ class ScanController extends GetxController {
       final shipment = await apiProvider.scanShipment(trackingNumber);
       scannedShipment.value = shipment;
     } catch (e) {
-      Get.snackbar(
-        'Gagal Scan Resi',
-        e.toString().replaceAll('Exception: ', ''),
-        backgroundColor: Colors.red.shade100,
-        colorText: Colors.red.shade900,
-        snackPosition: SnackPosition.BOTTOM,
+      AppSnackbar.error(
+        title: 'Gagal Scan Resi',
+        message: e.toString(),
       );
       resumeScanning();
     } finally {
@@ -88,21 +87,17 @@ class ScanController extends GetxController {
           ? 'Paket berhasil di-pickup & COD otomatis tercatat lunas.'
           : 'Paket berhasil diserahkan kepada customer.';
 
-      Get.snackbar(
-        'Berhasil Diperbarui',
-        successMsg,
-        backgroundColor: Colors.teal.shade100,
-        colorText: Colors.teal.shade900,
-        snackPosition: SnackPosition.BOTTOM,
-        duration: const Duration(seconds: 4),
+      AppSnackbar.success(
+        title: 'Berhasil Diperbarui',
+        message: successMsg,
       );
+
+      // Hapus stop yang sudah selesai dari peta rute
+      _removeCompletedStopFromRouting(shipment.id);
     } catch (e) {
-      Get.snackbar(
-        'Gagal Memperbarui',
-        e.toString().replaceAll('Exception: ', ''),
-        backgroundColor: Colors.red.shade100,
-        colorText: Colors.red.shade900,
-        snackPosition: SnackPosition.BOTTOM,
+      AppSnackbar.error(
+        title: 'Gagal Memperbarui',
+        message: e.toString(),
       );
     } finally {
       isLoading.value = false;
@@ -118,23 +113,31 @@ class ScanController extends GetxController {
       final updated = await apiProvider.reportFailedDelivery(shipment.id, reason, note: note);
       scannedShipment.value = updated;
 
-      Get.snackbar(
-        'Laporan Tersimpan',
-        'Status gagal antar berhasil dicatat di sistem.',
-        backgroundColor: Colors.amber.shade100,
-        colorText: Colors.amber.shade900,
-        snackPosition: SnackPosition.BOTTOM,
+      AppSnackbar.warning(
+        title: 'Laporan Tersimpan',
+        message: 'Status gagal antar berhasil dicatat di sistem.',
       );
+
+      _removeCompletedStopFromRouting(shipment.id);
     } catch (e) {
-      Get.snackbar(
-        'Gagal Melaporkan',
-        e.toString().replaceAll('Exception: ', ''),
-        backgroundColor: Colors.red.shade100,
-        colorText: Colors.red.shade900,
-        snackPosition: SnackPosition.BOTTOM,
+      AppSnackbar.error(
+        title: 'Gagal Melaporkan',
+        message: e.toString(),
       );
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  /// Notifikasi ke RoutingController untuk menghapus stop yang sudah selesai
+  void _removeCompletedStopFromRouting(int shipmentId) {
+    try {
+      if (Get.isRegistered<RoutingController>()) {
+        final routingCtrl = Get.find<RoutingController>();
+        routingCtrl.removeCompletedStop(shipmentId);
+      }
+    } catch (_) {
+      // RoutingController belum di-init, abaikan
     }
   }
 }
