@@ -169,11 +169,11 @@ function historyForStep(step) {
             <Truck v-else :size="25" class="text-blue-600" />
           </div>
 
-          <div class="mt-8 grid grid-cols-4 gap-2">
+          <div class="mt-8 grid grid-cols-5 gap-1 sm:gap-2">
             <div v-for="(step, index) in progressSteps" :key="step.label" class="relative text-center">
-              <div v-if="index < progressSteps.length - 1" class="absolute left-1/2 top-5 h-0.5 w-full" :class="index < currentStep ? 'bg-blue-600' : 'bg-slate-200'" />
-              <span class="relative z-10 mx-auto grid size-10 place-items-center rounded-full border-4 border-white shadow-sm" :class="index <= currentStep ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400'"><component :is="step.icon" :size="17" /></span>
-              <b class="mt-2 block text-[10px] leading-4 text-slate-600 sm:text-xs">{{ step.label }}</b>
+              <div v-if="index < progressSteps.length - 1" class="absolute left-1/2 top-5 h-0.5 w-full" :class="index < currentStep ? 'bg-teal-700' : 'bg-slate-200'" />
+              <span class="relative z-10 mx-auto grid size-10 place-items-center rounded-full border-4 border-white shadow-sm" :class="index <= currentStep ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-400'"><component :is="step.icon" :size="17" /></span>
+              <b class="mt-2 block text-[10px] leading-4 text-slate-700 sm:text-xs font-semibold">{{ step.label }}</b>
               <small v-if="historyForStep(step)" class="mt-1 hidden text-[10px] text-slate-400 sm:block">{{ formatDate(historyForStep(step).changed_at) }}</small>
             </div>
           </div>
