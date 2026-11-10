@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { ArrowLeft, Check, CheckCircle2, ClipboardCopy, Clock3, MapPin, Package, Search, Truck, Warehouse } from '@lucide/vue'
-import { customerApi, publicApi } from '../api/client'
+import { publicApi } from '../api/client'
 import AppShell from '../components/AppShell.vue'
 import StatusPill from '../components/StatusPill.vue'
 import { useAuth } from '../stores/auth'
@@ -13,8 +13,6 @@ const result = ref(null)
 const error = ref('')
 const loading = ref(false)
 const copied = ref(false)
-const confirmingReceipt = ref(false)
-const confirmSuccess = ref('')
 
 const progressSteps = [
   { label: 'Pesanan dibuat', statuses: ['menunggu_pickup'], icon: Package },
@@ -42,7 +40,6 @@ async function track() {
   }
   loading.value = true
   error.value = ''
-  confirmSuccess.value = ''
   result.value = null
   copied.value = false
   try {
@@ -52,24 +49,6 @@ async function track() {
     error.value = exception.message
   } finally {
     loading.value = false
-  }
-}
-
-async function confirmReceipt() {
-  if (!result.value?.tracking_number || confirmingReceipt.value) return
-  confirmingReceipt.value = true
-  error.value = ''
-  confirmSuccess.value = ''
-  try {
-    await customerApi.confirmReceipt(result.value.tracking_number, {
-      note: 'Penerima mengonfirmasi barang telah sampai dan diterima dengan baik.',
-    })
-    confirmSuccess.value = 'Terima kasih! Penerimaan paket berhasil dikonfirmasi.'
-    await track()
-  } catch (exception) {
-    error.value = exception.message
-  } finally {
-    confirmingReceipt.value = false
   }
 }
 
@@ -180,19 +159,13 @@ function historyForStep(step) {
 
           <div v-if="result.failed_delivery" class="mt-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"><b>Catatan pengantaran:</b> {{ result.failed_delivery.reason }}<span v-if="result.failed_delivery.note"> — {{ result.failed_delivery.note }}</span></div>
 
-          <div v-if="state.user?.role === 'customer' && currentStatus === 'dalam_pengiriman'" class="mt-6 rounded-2xl border border-blue-200 bg-blue-50/80 p-5">
-            <div class="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <b class="block text-sm text-blue-950">Paket sedang dalam perjalanan kurir</b>
-                <p class="mt-1 text-xs text-blue-700">Jika paket fisik telah sampai di tangan Anda, klik tombol di samping untuk mengonfirmasi penerimaan barang.</p>
-              </div>
-              <button type="button" class="primary-btn shrink-0" :disabled="confirmingReceipt" @click="confirmReceipt">
-                <CheckCircle2 :size="17" />
-                {{ confirmingReceipt ? 'Mengonfirmasi…' : 'Konfirmasi barang diterima' }}
-              </button>
+          <div v-if="currentStatus === 'dalam_pengiriman'" class="mt-6 rounded-2xl border border-teal-200 bg-teal-50/70 p-4 flex items-center gap-3">
+            <Truck :size="20" class="text-teal-700 shrink-0" />
+            <div class="text-xs text-teal-900">
+              <b class="block">Paket sedang dalam perjalanan oleh kurir</b>
+              <p class="mt-0.5 text-teal-700">Kurir akan melakukan pemindaian barcode resi saat paket diserahkan ke alamat tujuan penerima.</p>
             </div>
           </div>
-          <p v-if="confirmSuccess" class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-800">{{ confirmSuccess }}</p>
         </section>
 
         <section class="mt-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
